@@ -343,7 +343,7 @@ if need_fresh_network_fetch:
     st.session_state.last_fetch_key = current_fetch_key
     st.session_state.last_refresh_tick = refresh_tick
 
-results = [r for r in results if r and (r['symbol'] == custom_symbol or (min_price <= r['entry1'] <= max_price and r['float_m'] <= max_float))]results = [r for r in results if r and (sym == custom_symbol or (min_price <= r['entry1'] <= max_price and r['float_m'] <= max_float))]
+results = [r for r in results if r and (r['symbol'] == custom_symbol or (min_price <= r['entry1'] <= max_price and r['float_m'] <= max_float))] 
 results.sort(key=lambda x: (1 if x['symbol'] == custom_symbol else 0, x['score']), reverse=True)
 
 if results:
