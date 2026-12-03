@@ -16,7 +16,7 @@ except ImportError:
     HAS_AUTOREFRESH = False
 
 st.set_page_config(
-    page_title="Pro Radar & Charting Platform",
+    page_title="منصة الرادار والشارت الاحترافية",
     page_icon="📡",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -24,13 +24,14 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.stApp { background-color: #070b14; color: #f8fafc; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-div[data-testid="stSidebar"] { background-color: #0b1120; border-right: 1px solid #1e293b; }
-.main .block-container { padding-top: 1rem; padding-bottom: 2rem; max-width: 98%; }
+.stApp { background-color: #070b14; color: #f8fafc; font-family: 'Tahoma', 'Segoe UI', sans-serif; }
+div[data-testid="stSidebar"] { background-color: #0b1120; border-left: 1px solid #1e293b; direction: rtl; }
+.main .block-container { padding-top: 1rem; padding-bottom: 2rem; max-width: 98%; direction: rtl; }
 div[data-testid="stMetric"] { background-color: #111827; border: 1px solid #1e293b; padding: 10px 12px; border-radius: 10px; text-align: center; }
 div[data-testid="stMetricLabel"] { justify-content: center; color: #94a3b8 !important; font-size: 12px !important; }
 div[data-testid="stMetricValue"] { color: #f8fafc !important; font-size: 18px !important; font-weight: bold !important; }
 div[data-testid="stMetricDelta"] { justify-content: center; font-size: 11.5px !important; }
+h1, h2, h3, h4, p, label, .stMarkdown { direction: rtl; text-align: right; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -40,10 +41,10 @@ BASE_WATCHLIST = [
 ]
 
 TIMEFRAME_LABELS = {
-    "1m": "1 Minute (1m - Scalping)",
-    "5m": "5 Minutes (5m - Day Trading)",
-    "15m": "15 Minutes (15m - Structure)",
-    "1h": "1 Hour (1h - Session Trend)"
+    "1m": "دقيقة واحدة (1m - سكالبينج لحظي)",
+    "5m": "5 دقائق (5m - مضاربة سريعة)",
+    "15m": "15 دقيقة (15m - تتبع الهيكل)",
+    "1h": "ساعة (1h - اتجاه الجلسة)"
 }
 
 if "float_cache" not in st.session_state:
@@ -110,35 +111,35 @@ def get_riyadh_session_info(override_mode="AUTO"):
     weekday = now_riyadh.weekday()
     time_dec = now_riyadh.hour + (now_riyadh.minute / 60.0)
     time_str = now_riyadh.strftime("%I:%M:%S %p")
-    days_en = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    day_name = days_en[weekday]
+    days_ar = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+    day_name = days_ar[weekday]
 
     if override_mode != "AUTO":
         session_code = override_mode
     else:
         if (weekday == 5 and time_dec >= 4.0) or weekday == 6 or (weekday == 0 and time_dec < 12.0):
             session_code = "LIVE_MARKET"
-            auto_note = " (Weekend - Shows Regular Session)"
+            auto_note = " (عطلة نهاية الأسبوع - يعرض تقييم الجلسة الرسمية)"
         elif 12.0 <= time_dec < 17.5:
             session_code = "PRE_MARKET"
-            auto_note = " (Auto)"
+            auto_note = " (تلقائي)"
         elif 17.5 <= time_dec <= 23.999:
             session_code = "LIVE_MARKET"
-            auto_note = " (Auto)"
+            auto_note = " (تلقائي)"
         elif 0.0 <= time_dec < 4.0:
             session_code = "AFTER_HOURS"
-            auto_note = " (Auto)"
+            auto_note = " (تلقائي)"
         else:
             session_code = "LIVE_MARKET"
-            auto_note = " (Market Closed - Shows Regular Session)"
+            auto_note = " (إغلاق السوق - يعرض تقييم الجلسة الرسمية)"
     if override_mode != "AUTO":
-        auto_note = " (Manual Filter Active)"
+        auto_note = " (فلتر يدوي نشط)"
 
     if session_code == "PRE_MARKET":
         return {
             "code": "PRE_MARKET",
-            "title": f"🌅 Pre-Market Filter (12:00 PM - 5:30 PM){auto_note}",
-            "rule_desc": "Sorts stocks by Pre-Market Volume + Candle Volume Anomaly (RVol ≥ 1.8x) + Trading Above VWAP & EMA 9",
+            "title": f"🌅 فلتر ما قبل الافتتاح (12:00م - 5:30م){auto_note}",
+            "rule_desc": "يرتب الأسهم حسب سيولة Pre-Market فقط + شذوذ فوليوم الشمعة (RVol ≥ 1.8x) + التداول فوق VWAP و EMA 9",
             "color": "#f59e0b",
             "min_candle_vol": 8000,
             "min_target_session_vol": 25000,
@@ -148,8 +149,8 @@ def get_riyadh_session_info(override_mode="AUTO"):
     elif session_code == "AFTER_HOURS":
         return {
             "code": "AFTER_HOURS",
-            "title": f"🌙 After-Hours Filter (12:00 AM - 4:00 AM){auto_note}",
-            "rule_desc": "Sorts stocks by After-Hours Volume + Above VWAP & EMA 20 (0 Volume After-Hours excluded)",
+            "title": f"🌙 فلتر ما بعد الإغلاق (12:00ص - 4:00فجراً){auto_note}",
+            "rule_desc": "يرتب الأسهم حسب سيولة After-Hours الليلية فقط + الثبات فوق VWAP و EMA 20 (الأسهم ذات السيولة الليلية 0 تُستبعد لأسفل الجدول)",
             "color": "#818cf8",
             "min_candle_vol": 5000,
             "min_target_session_vol": 20000,
@@ -159,8 +160,8 @@ def get_riyadh_session_info(override_mode="AUTO"):
     else:
         return {
             "code": "LIVE_MARKET",
-            "title": f"🔥 Regular Market Filter (5:30 PM - 12:00 AM){auto_note}",
-            "rule_desc": "Sorts stocks by Regular Market Vol (≥ 100K) + Candle Vol (≥ 40K) + EMA 9 > EMA 20 > VWAP & MACD Momentum",
+            "title": f"🔥 فلتر السوق الرسمي (5:30م - 12:00ص){auto_note}",
+            "rule_desc": "يرتب الأسهم حسب سيولة السوق الرسمي (Regular ≥ 100K) + فوليوم الشمعة (≥ 40K) + ترتيب EMA 9 > EMA 20 > VWAP وزخم MACD",
             "color": "#10b981",
             "min_candle_vol": 40000,
             "min_target_session_vol": 100000,
@@ -363,15 +364,15 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
     if scode == "PRE_MARKET":
         session_candles = day_df.loc[(times < dtime(9, 30)) & (day_df['Volume'] > 0)]
         target_session_vol = pre_market_vol
-        session_label_short = "Pre-Market"
+        session_label_short = "ما قبل السوق"
     elif scode == "AFTER_HOURS":
         session_candles = day_df.loc[(times >= dtime(16, 0)) & (day_df['Volume'] > 0)]
         target_session_vol = after_hours_vol
-        session_label_short = "After-Hours"
+        session_label_short = "ما بعد الإغلاق"
     else:
         session_candles = day_df.loc[(times >= dtime(9, 30)) & (times < dtime(16, 0)) & (day_df['Volume'] > 0)]
         target_session_vol = regular_market_vol
-        session_label_short = "Regular Market"
+        session_label_short = "السوق الرسمي"
 
     if not session_candles.empty:
         last_vol = int(session_candles['Volume'].iloc[-1])
@@ -420,104 +421,104 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
     rsi_safe = (rsi_now <= 75.0)
 
     if inst_flow_now >= 25:
-        inst_status_desc = "🏦 Heavy Institutional Accumulation"
+        inst_status_desc = "🏦 تجميع مؤسساتي كثيف (شراء صناديق قوي)"
     elif inst_flow_now >= 10:
-        inst_status_desc = "🏛️ Positive Institutional Flow"
+        inst_status_desc = "🏛️ دخول سيولة مؤسسات إيجابي (دعم شرائي)"
     elif inst_flow_now <= -25:
-        inst_status_desc = "🔻 Heavy Institutional Distribution"
+        inst_status_desc = "🔻 تخارج مؤسساتي حاد (بيع صناديق كثيف)"
     elif inst_flow_now <= -10:
-        inst_status_desc = "⚠️ Institutional Selling Pressure"
+        inst_status_desc = "⚠️ ضغط بيعي مؤسساتي (تخفيف مراكز)"
     else:
-        inst_status_desc = "⚖️ Neutral Institutional Flow"
+        inst_status_desc = "⚖️ سيولة مؤسسات محايدة (ترقب وتوازن)"
 
     if sweep_now == 1:
-        sweep_status_desc = "🎯 Bullish Liquidity Sweep Now (Bottom Rejection)"
+        sweep_status_desc = "🎯 سحب سيولة شرائي الآن (كسر قاع وارتداد)"
         sweep_effective = 1
     elif 1 in recent_sweeps[:-1] and entry1 >= s1:
-        sweep_status_desc = "🟢 Active Bounce after Bottom Sweep (Confirmed)"
+        sweep_status_desc = "🟢 ارتداد نشط بعد سحب سيولة سفلي (تأكيد دخول)"
         sweep_effective = 1
     elif sweep_now == -1:
-        sweep_status_desc = "⚠️ Bearish Liquidity Sweep Now (Top Trap)"
+        sweep_status_desc = "⚠️ سحب سيولة علوي الآن (مصيدة قمة ورفض)"
         sweep_effective = -1
     elif -1 in recent_sweeps[:-1]:
-        sweep_status_desc = "🔻 Negative Pressure after Top Sweep (Rejection)"
+        sweep_status_desc = "🔻 ضغط سلبي بعد سحب سيولة علوي (رفض قمة)"
         sweep_effective = -1
     else:
-        sweep_status_desc = "⚖️ Normal Price Action (No Sweep Detected)"
+        sweep_status_desc = "⚖️ مسار طبيعي (لا يوجد كسر وهمي حالي)"
         sweep_effective = 0
 
     if dist_press_now >= 55:
-        dist_status_desc = "🚨 Severe Distribution (Heavy Selling)"
+        dist_status_desc = "🚨 تصريف حاد وخطير (بيع كثيف ورفض علوي)"
     elif dist_press_now >= 35:
-        dist_status_desc = "⚠️ Early Distribution (Watch upper wicks)"
+        dist_status_desc = "⚠️ بداية تصريف وضغط بيعي (انتبه للذيول)"
     elif dist_press_now >= 18:
-        dist_status_desc = "🟡 Normal Profit Taking"
+        dist_status_desc = "🟡 جني أرباح طبيعي (تهدئة مقبولة)"
     else:
-        dist_status_desc = "🟢 Safe — No Distribution Detected"
+        dist_status_desc = "🟢 آمن — لا يوجد تصريف (تمسك شرائي)"
 
     smart_money_summary = (
-        f"**Smart Money Analysis:** "
-        f"Institutional flow is **{inst_flow_now:+.1f}%** ({inst_status_desc}), "
-        f"Distribution pressure in last 10 candles is **{dist_press_now:.1f}%** ({dist_status_desc}), "
-        f"Market Maker status: **{sweep_status_desc}**."
+        f"**تحليل السيولة الذكية (Smart Money):** "
+        f"تدفق المؤسسات يسجل **{inst_flow_now:+.1f}%** ({inst_status_desc})، "
+        f"ومعدل ضغط التصريف بآخر 10 شمعات عند **{dist_press_now:.1f}%** ({dist_status_desc})، "
+        f"بينما حالة صانع السوق تشير إلى: **{sweep_status_desc}**."
     )
 
     if scode == "PRE_MARKET":
         if pre_market_vol == 0:
-            signal_status = "💤 No Pre-Market Volume"
+            signal_status = "💤 لا توجد سيولة ما قبل السوق (0 سهم)"
             signal_color, alert_level = "#64748b", 0
             score = -50.0 + (total_day_vol / 1_000_000.0)
         elif pre_market_vol >= session_info['min_target_session_vol'] and rvol >= session_info['min_rvol'] and above_vwap and above_ema9:
-            signal_status = "🌅🚀 Pre-Market Breakout"
+            signal_status = "🌅🚀 اختراق ما قبل السوق (Pre-Market Breakout)"
             signal_color, alert_level = "#10b981", 2
             score = 150.0 + (pre_market_vol / 10000.0) + (rvol * 10.0) + change_pct
         elif pre_market_vol >= 10000 and above_vwap:
-            signal_status = "🌅⚡ Early Pre-Market Accumulation (Above VWAP)"
+            signal_status = "🌅⚡ تجميع مبكر قبل الافتتاح (فوق VWAP)"
             signal_color, alert_level = "#38bdf8", 1
             score = 90.0 + (pre_market_vol / 10000.0) + (rvol * 5.0)
         else:
-            signal_status = f"🌅⏳ Weak Pre-Market Volume ({format_vol(pre_market_vol)})"
+            signal_status = f"🌅⏳ سيولة صباحية ضعيفة ({format_vol(pre_market_vol)})"
             signal_color, alert_level = "#f59e0b", 0
             score = 20.0 + (pre_market_vol / 10000.0) + rvol
 
     elif scode == "AFTER_HOURS":
         if after_hours_vol == 0:
-            signal_status = "💤 Inactive After-Hours"
+            signal_status = "💤 خامل بعد الإغلاق (سيولة الجلسة 0)"
             signal_color, alert_level = "#64748b", 0
             score = -50.0 + (regular_market_vol / 1_000_000.0)
         elif after_hours_vol >= session_info['min_target_session_vol'] and rvol >= session_info['min_rvol'] and above_vwap and above_ema20:
-            signal_status = "🌙🚀 After-Hours Runner"
+            signal_status = "🌙🚀 انفجار ما بعد الإغلاق (After-Hours Runner)"
             signal_color, alert_level = "#10b981", 2
             score = 150.0 + (after_hours_vol / 10000.0) + (rvol * 10.0) + change_pct
         elif after_hours_vol >= 5000 and above_vwap:
-            signal_status = "🌙⚡ Positive After-Hours Activity (Above VWAP)"
+            signal_status = "🌙⚡ نشاط ليلي إيجابي فوق VWAP"
             signal_color, alert_level = "#818cf8", 1
             score = 90.0 + (after_hours_vol / 10000.0) + (rvol * 5.0)
         else:
-            signal_status = f"🌙⏳ Low After-Hours Volume ({format_vol(after_hours_vol)})"
+            signal_status = f"🌙⏳ تداول ليلي محدود ({format_vol(after_hours_vol)})"
             signal_color, alert_level = "#94a3b8", 0
             score = 20.0 + (after_hours_vol / 10000.0) + rvol
 
     else:
         if regular_market_vol >= session_info['min_target_session_vol'] and last_vol >= session_info['min_candle_vol'] and rvol >= session_info['min_rvol'] and above_vwap:
             if above_ema9 and above_ema20 and rsi_safe and macd_hist_now >= 0:
-                signal_status = "🔥🚀 Immediate Entry (Regular Volume + Above VWAP & EMA 9/20)"
+                signal_status = "🔥🚀 دخول فوري (سيولة رسمية + فوق VWAP & EMA 9/20)"
                 signal_color, alert_level = "#10b981", 2
                 score = 150.0 + (regular_market_vol / 100000.0) + (rvol * 8.0) + change_pct + (inst_flow_now * 0.2)
             elif not rsi_safe:
-                signal_status = f"⚠️ Overbought (RSI={rsi_now}) Wait for pullback"
+                signal_status = f"⚠️ تشبع شرائي (RSI={rsi_now}) انتظر التهدئة"
                 signal_color, alert_level = "#fbbf24", 1
                 score = 85.0 + (regular_market_vol / 200000.0) + rvol
             else:
-                signal_status = "⚠️ Temporary Pullback (Watch for EMA 20 bounce)"
+                signal_status = "⚠️ تهدئة مؤقتة (راقب ارتداد EMA 20)"
                 signal_color, alert_level = "#fbbf24", 1
                 score = 80.0 + (regular_market_vol / 200000.0) + rvol
         elif regular_market_vol >= 80000 and above_vwap and above_ema20:
-            signal_status = "⚡ Early Regular Session Setup (Above VWAP & EMA20)"
+            signal_status = "⚡ صيد مبكر بالسوق الرسمي (فوق VWAP & EMA20)"
             signal_color, alert_level = "#38bdf8", 1
             score = 95.0 + (regular_market_vol / 150000.0) + (rvol * 4.0)
         else:
-            signal_status = "⏳ Monitoring (Waiting for Regular Volume)"
+            signal_status = "⏳ تحت المراقبة (بانتظار دخول سيولة رسمية)"
             signal_color, alert_level = "#94a3b8", 0
             score = (regular_market_vol / 200000.0) + rvol
 
@@ -580,71 +581,71 @@ def compute_trade_plan(res, capital, risk_pct, buffer_pct, split_e1):
 def get_entry_recommendation(res, plan, min_p, max_p, max_fl):
     matches_user_filters = (min_p <= res['entry1'] <= max_p) and (res['float_m'] <= max_fl)
     if not matches_user_filters:
-        return "❌ Not Recommended (Outside Price/Float Filters)"
+        return "❌ لا ينصح للشراء (خارج نطاق السعر/الفلوت المحدد)"
     if plan['total_shares'] <= 0:
-        return "❌ Not Recommended (Insufficient Capital/Risk)"
+        return "❌ لا ينصح للشراء (رأس المال/المخاطرة لا تكفي)"
     if res['inst_flow'] < -20 or res['dist_pct'] >= 55:
-        return "❌ Not Recommended (Heavy Institutional Distribution)"
+        return "❌ لا ينصح للشراء (مرصود تصريف مؤسسي واضح)"
     if res['sweep_val'] == -1 and res['dist_pct'] >= 35:
-        return "⚠️ Caution (Top Trap & Liquidity Sweep Detected)"
+        return "⚠️ احذر الشراء الآن (مصيدة قمة وسحب سيولة علوي)"
     if res['alert_level'] == 2:
-        return "✅ Recommended to Buy (Meets Institutional Criteria)"
+        return "✅ ينصح للشراء الآن (مطابق لشروط المؤسسات)"
     elif res['alert_level'] == 1:
         if res['rsi'] > 75 or res['mfi'] > 80:
-            return "⚠️ Delay Entry (Wait for RSI/MFI Cooldown)"
-        return "✅ Accumulate Gradually (Active Institutional Support)"
+            return "⚠️ لا ينصح للشراء الفوري (انتظر تهدئة RSI/MFI)"
+        return "✅ ينصح للشراء التدريجي (دعم مؤسسي نشط)"
     else:
         if res['sweep_val'] == 1 and res['inst_flow'] >= 10:
-            return "✅ Bounce Setup (After Bottom Sweep with Institutional Support)"
-        return "❌ Not Recommended Now (Weak Volume)"
+            return "✅ فرصة ارتداد بعد سحب سيولة سفلي ودعم مؤسسي"
+        return "❌ لا ينصح للشراء حالياً (ضعف السيولة)"
 
 with st.sidebar:
-    st.markdown("### ⚙️ Radar Settings & Filters")
-    custom_symbol = st.text_input("🔍 Custom Symbol (Adds immediately):", value="", placeholder="e.g., SOUN or OMH").strip().upper()
+    st.markdown("### ⚙️ إعدادات البحث والرادار")
+    custom_symbol = st.text_input("🔍 بحث سهم خاص (يُضاف للرادار فوراً):", value="", placeholder="مثال: SOUN أو OMH").strip().upper()
 
     col_p1, col_p2 = st.columns(2)
     with col_p1:
-        min_price = st.number_input("Min Price ($):", value=0.40, step=0.10, min_value=0.05)
+        min_price = st.number_input("أقل سعر ($):", value=0.40, step=0.10, min_value=0.05)
     with col_p2:
-        max_price = st.number_input("Max Price ($):", value=20.0, step=1.0, min_value=1.0)
+        max_price = st.number_input("أعلى سعر ($):", value=20.0, step=1.0, min_value=1.0)
 
-    max_float = st.number_input("🪶 Max Float (M):", value=20.0, step=1.0, min_value=1.0)
-    discover_all = st.checkbox("🌎 Full US Market Scan", value=True)
-    audio_enabled = st.checkbox("🔊 Enable Sound Alerts", value=True)
-
-    st.markdown("---")
-    st.markdown("### 🤖 Auto-Pilot (Live Refresh)")
-    auto_refresh = st.checkbox("⚡ Enable Auto-Refresh", value=True)
-    refresh_sec = st.selectbox("⏱️ Refresh Speed:", options=[20, 30, 60], index=1, format_func=lambda x: f"Every {x} seconds")
+    max_float = st.number_input("🪶 أقصى فلوت (مليون سهم):", value=20.0, step=1.0, min_value=1.0)
+    discover_all = st.checkbox("🌎 فحص السوق الأمريكي بالكامل", value=True)
+    audio_enabled = st.checkbox("🔊 تفعيل الإنذار الصوتي للفرص", value=True)
 
     st.markdown("---")
-    st.markdown("### 💰 Risk & Trade Plan Management")
-    capital = st.number_input("Account Capital ($):", value=5000.0, step=500.0, min_value=100.0)
-    risk_pct = st.slider("Risk per Trade (%):", min_value=0.5, max_value=5.0, value=2.0, step=0.5)
-    buffer_pct = st.slider("Stop-Loss Buffer (Below Support %):", min_value=0.5, max_value=6.0, value=2.0, step=0.5)
-    split_e1 = st.slider("Entry 1 Size (%):", min_value=20, max_value=100, value=60, step=10)
+    st.markdown("### 🤖 التحديث التلقائي الحقيقي (Auto-Pilot)")
+    auto_refresh = st.checkbox("⚡ تفعيل التحديث التلقائي المباشر", value=True)
+    refresh_sec = st.selectbox("⏱️ سرعة تحديث البيانات:", options=[20, 30, 60], index=1, format_func=lambda x: f"كل {x} ثانية")
 
-    if st.button("🔊 Test Sound Alert Now", use_container_width=True):
+    st.markdown("---")
+    st.markdown("### 💰 إدارة رأس المال والخطة")
+    capital = st.number_input("رأس المال ($):", value=5000.0, step=500.0, min_value=100.0)
+    risk_pct = st.slider("نسبة المخاطرة (%):", min_value=0.5, max_value=5.0, value=2.0, step=0.5)
+    buffer_pct = st.slider("هامش أمان الوقف (% تحت الدعم):", min_value=0.5, max_value=6.0, value=2.0, step=0.5)
+    split_e1 = st.slider("نسبة الدخول الأول (%):", min_value=20, max_value=100, value=60, step=10)
+
+    if st.button("🔊 تجربة صوت الإنذار الجديد الآن", use_container_width=True):
         trigger_sound_alert("buy")
 
 top_c1, top_c2, top_c3 = st.columns([1.4, 1.8, 1.0])
 with top_c1:
-    interval = st.selectbox("⏱️ Select Timeframe:", options=["1m", "5m", "15m", "1h"], index=1, format_func=lambda x: TIMEFRAME_LABELS[x])
+    interval = st.selectbox("⏱️ اختر الفريم الزمني للرادار والشارت:", options=["1m", "5m", "15m", "1h"], index=1, format_func=lambda x: TIMEFRAME_LABELS[x])
 with top_c2:
     session_mode = st.selectbox(
-        "🕒 Select Session Filter (Updates Conditions Instantly):",
+        "🕒 اختر نظام فلترة الجلسة (يغيّر الترتيب والشروط فوراً):",
         options=["AUTO", "PRE_MARKET", "LIVE_MARKET", "AFTER_HOURS"],
         index=0,
         format_func=lambda x: {
-            "AUTO": "🤖 Smart Auto (Riyadh Timezone)",
-            "PRE_MARKET": "🌅 Pre-Market (Focus: Pre-Market Vol)",
-            "LIVE_MARKET": "🔥 Regular Session (Focus: Regular Vol)",
-            "AFTER_HOURS": "🌙 After-Hours (Focus: After-Hours Vol)"
+            "AUTO": "🤖 تلقائي ذكي (حسب توقيت الرياض)",
+            "PRE_MARKET": "🌅 فلتر ما قبل السوق (يركز على سيولة Pre-Market)",
+            "LIVE_MARKET": "🔥 فلتر السوق الرسمي (يركز على سيولة Regular)",
+            "AFTER_HOURS": "🌙 فلتر ما بعد الإغلاق (يركز على سيولة After-Hours)"
         }[x]
     )
 with top_c3:
     st.write("")
-    manual_refresh = st.button("📡 Force Data Refresh Now", type="primary", use_container_width=True)
+    manual_refresh = st.button("📡 فحص وتحديث الأسعار الآن", type="primary", use_container_width=True)
 
 refresh_tick = 0
 if auto_refresh and HAS_AUTOREFRESH:
@@ -653,7 +654,7 @@ if auto_refresh and HAS_AUTOREFRESH:
 session_info = get_riyadh_session_info(session_mode)
 
 def fetch_fresh_market_data():
-    with st.spinner(f"📡 Fetching latest candles and volume for ({interval}) timeframe..."):
+    with st.spinner(f"📡 جاري سحب أحدث الشموع والسيولة على فريم ({interval})..."):
         symbols = discover_market_movers(min_price, max_price, max_float) if discover_all else list(BASE_WATCHLIST)
         if custom_symbol and custom_symbol not in symbols:
             symbols.insert(0, custom_symbol)
@@ -722,30 +723,30 @@ if need_fresh_network_fetch and results:
 
     for item in changed_or_alerted_stocks[:4]:
         toast_icon = "🚀" if item['level'] == 2 else ("⚡" if item['level'] == 1 else "🔔")
-        toast_msg = f"🔔 Symbol: {item['symbol']} (${item['price']:.4f})\n{item['advice']}"
+        toast_msg = f"🔔 السهم: {item['symbol']} (${item['price']:.4f})\n{item['advice']}"
         st.toast(toast_msg, icon=toast_icon)
 
 with st.container(border=True):
     b_col1, b_col2, b_col3 = st.columns([2.2, 1.3, 1.2])
     with b_col1:
         st.markdown(f"**{session_info['title']}**")
-        st.caption(f"💡 Active Filter Rules: {session_info['rule_desc']}")
+        st.caption(f"💡 آلية الفلتر النشط: {session_info['rule_desc']}")
     with b_col2:
-        st.markdown(f"**⏱️ Active Timeframe:** `{TIMEFRAME_LABELS[interval]}`")
-        st.caption(f"🕒 Riyadh Time: {session_info['time_str']}")
+        st.markdown(f"**⏱️ الفريم النشط:** `{TIMEFRAME_LABELS[interval]}`")
+        st.caption(f"🕒 توقيت الرياض: {session_info['time_str']}")
     with b_col3:
-        auto_status_txt = f"Active (Every {refresh_sec}s)" if auto_refresh else "Paused (Manual)"
-        st.markdown(f"**🔄 Last Updated:** `{st.session_state.last_update_time}`")
-        st.caption(f"🤖 Auto-Pilot: {auto_status_txt}")
+        auto_status_txt = f"نشط (كل {refresh_sec} ثانية)" if auto_refresh else "متوقف (يدوي)"
+        st.markdown(f"**🔄 آخر تحديث فعلي:** `{st.session_state.last_update_time}`")
+        st.caption(f"🤖 التحديث التلقائي: {auto_status_txt}")
 
 if changed_or_alerted_stocks:
     with st.container(border=True):
-        st.markdown("#### 🔔 Live Alerts for Active/Changed Setups")
+        st.markdown("#### 🔔 إشعارات التنبيه المباشرة للأسهم النشطة والمتغيرة")
         alert_cols = st.columns(min(len(changed_or_alerted_stocks), 4))
         for idx_a, item in enumerate(changed_or_alerted_stocks[:4]):
             with alert_cols[idx_a]:
-                badge = "🔄 Status Changed Now" if item['changed'] else "📡 Active Radar Alert"
-                st.markdown(f"**🔔 {item['symbol']} (${item['price']:.4f})** — *{badge}*")
+                badge = "🔄 تغيرت حالته الآن" if item['changed'] else "📡 تنبيه رادار نشط"
+                st.markdown(f"**🔔 السهم: `{item['symbol']}` (${item['price']:.4f})** — *{badge}*")
                 alert_box_text = f"**{item['advice']}**  \n{item['signal']}"
                 if "✅" in item['advice']:
                     st.success(alert_box_text)
@@ -755,31 +756,31 @@ if changed_or_alerted_stocks:
                     st.error(alert_box_text)
 
 if not results:
-    st.warning("⚠️ No stocks matching current conditions found. Try adjusting Price/Float range in the sidebar.")
+    st.warning("⚠️ لم يتم العثور على أسهم مطابقة للشروط الحالية. جرب توسيع نطاق السعر أو الفلوت من القائمة الجانبية.")
 else:
     table_rows = []
     for idx, r in enumerate(results):
         plan = compute_trade_plan(r, capital, risk_pct, buffer_pct, split_e1)
         entry_advice = get_entry_recommendation(r, plan, min_price, max_price, max_float)
         table_rows.append({
-            "Rank": idx + 1,
-            "Symbol": r['symbol'],
-            "Price ($)": round(r['entry1'], 4),
-            "Change (%)": f"{r['change_pct']:+}%",
-            "Inst Flow": f"{r['inst_flow']:+.1f}% ({r['inst_status']})",
-            "Liq Sweep": r['sweep_status'],
-            "Dist Pressure": f"{r['dist_pct']:.1f}% ({r['dist_status']})",
-            "Support ($)": round(r['s1'], 4),
-            "Resistance ($)": round(r['r1'], 4),
-            "Safe Stop ($)": plan['safe_stop'],
-            "Recommendation": entry_advice,
-            "Float": f"{r['float_m']}M",
-            "Active Candle Vol": f"{r['last_vol_fmt']} (Avg {r['vol_ma_fmt']})",
-            "Rel Vol (RVol)": f"{r['rvol']}x ({r['rvol_pct']}%)",
-            "🌅 Pre-Market": r['pre_vol_fmt'],
-            "🔥 Reg Session": r['reg_vol_fmt'],
-            "🌙 After-Hours": r['post_vol_fmt'],
-            "💎 Total Day Vol": r['total_vol_fmt'],
+            "الترتيب": idx + 1,
+            "السهم": r['symbol'],
+            "السعر ($)": round(r['entry1'], 4),
+            "التغير (%)": f"{r['change_pct']:+}%",
+            "دخول المؤسسات": f"{r['inst_flow']:+.1f}% ({r['inst_status']})",
+            "سحب السيولة": r['sweep_status'],
+            "التصريف والضغط": f"{r['dist_pct']:.1f}% ({r['dist_status']})",
+            "الدعم ($)": round(r['s1'], 4),
+            "المقاومة ($)": round(r['r1'], 4),
+            "الوقف الآمن ($)": plan['safe_stop'],
+            "ينصح بالدخول؟ (حسب بياناتك)": entry_advice,
+            "الفلوت": f"{r['float_m']}M",
+            "فوليوم الشمعة النشطة": f"{r['last_vol_fmt']} (متوسط {r['vol_ma_fmt']})",
+            "الفوليوم النسبي (RVol)": f"{r['rvol']}x ({r['rvol_pct']}%)",
+            "🌅 ما قبل السوق": r['pre_vol_fmt'],
+            "🔥 السوق الرسمي": r['reg_vol_fmt'],
+            "🌙 ما بعد السوق": r['post_vol_fmt'],
+            "💎 السيولة الكلية": r['total_vol_fmt'],
             "MFI (14)": r['mfi'],
             "OBV": r['obv_fmt'],
             "Stoch (%K/%D)": f"{r['stoch_k']}/{r['stoch_d']}",
@@ -789,12 +790,12 @@ else:
             "EMA 20": round(r['ema20'], 4),
             "EMA 50": round(r['ema50'], 4),
             "EMA 200": round(r['ema200'], 4),
-            "Radar Signal": r['signal_status']
+            "قرار الرادار (حسب الجلسة)": r['signal_status']
         })
 
     df_display = pd.DataFrame(table_rows)
 
-    st.markdown("#### 📋 Interactive Radar Table (Select a row or radio button below to load chart/ops room)")
+    st.markdown("#### 📋 جدول الرادار التفاعلي (اضغط على مربع الاختيار بجانب السهم أو اختره من الشريط بالأسفل لعرض شارته وغرفة عملياته فوراً)")
     event = st.dataframe(
         df_display,
         use_container_width=True,
@@ -812,7 +813,7 @@ else:
     symbols_list = [r['symbol'] for r in results]
     current_idx = symbols_list.index(st.session_state.selected_symbol) if st.session_state.selected_symbol in symbols_list else 0
     picked_sym = st.radio(
-        "🎯 Quick Navigate (Updates Ops Room & Chart instantly):",
+        "🎯 تنقل سريع بين الأسهم (يعرض غرفة العمليات والشارت بالأسفل فوراً):",
         options=symbols_list,
         index=current_idx,
         horizontal=True
@@ -826,93 +827,93 @@ else:
     with st.container(border=True):
         head_c1, head_c2, head_c3 = st.columns([1.8, 1.1, 1.1])
         with head_c1:
-            st.subheader(f"🎯 Ops Room & Liquidity Breakdown ({active_res['symbol']}) — {interval} TF")
+            st.subheader(f"🎯 غرفة العمليات وتفصيل السيولة والمؤسسات لسهم ({active_res['symbol']}) — فريم {interval}")
         with head_c2:
-            st.info(f"**Radar Decision:** {active_res['signal_status']}")
+            st.info(f"**قرار الرادار:** {active_res['signal_status']}")
         with head_c3:
             if "✅" in active_advice:
-                st.success(f"**Verdict:** {active_advice}")
+                st.success(f"**التوصية:** {active_advice}")
             elif "⚠️" in active_advice:
-                st.warning(f"**Verdict:** {active_advice}")
+                st.warning(f"**التوصية:** {active_advice}")
             else:
-                st.error(f"**Verdict:** {active_advice}")
+                st.error(f"**التوصية:** {active_advice}")
 
-        st.markdown("##### 🏛️ 1. Institutional Tracking, Sweeps & Distribution")
+        st.markdown("##### 🏛️ 1. رصد المؤسسات، سحب السيولة، والتصريف")
         inst_cols = st.columns(3)
         with inst_cols[0]:
-            st.metric("Institutional Flow", f"{active_res['inst_flow']:+.1f}%", delta=active_res['inst_status'], delta_color="normal" if active_res['inst_flow'] >= 0 else "inverse")
+            st.metric("دخول الصناديق والمؤسسات (Inst Flow)", f"{active_res['inst_flow']:+.1f}%", delta=active_res['inst_status'], delta_color="normal" if active_res['inst_flow'] >= 0 else "inverse")
         with inst_cols[1]:
-            st.metric("Liquidity Sweep Status", active_res['sweep_status'], delta="Market Maker Traps (Last 3 Candles)", delta_color="off")
+            st.metric("حالة سحب السيولة (Liquidity Sweep)", active_res['sweep_status'], delta="رصد مصائد صانع السوق (آخر 3 شمعات)", delta_color="off")
         with inst_cols[2]:
-            st.metric("Money Flow Index MFI (14)", f"{active_res['mfi']}", delta="Intraday Liquidity Index", delta_color="off")
+            st.metric("تدفق السيولة MFI (14)", f"{active_res['mfi']}", delta="مؤشر السيولة اللحظية", delta_color="off")
 
         st.caption(f"💡 {active_res['smart_money_summary']}")
 
-        st.markdown("##### 📊 2. Volume Breakdown (Candle + Pre-Market + Regular + After-Hours + Total)")
+        st.markdown("##### 📊 2. تفصيل السيولة (فوليوم الشمعة النسبي + ما قبل السوق + السوق الرسمي + ما بعد السوق + الكلي)")
         v_cols = st.columns(5)
         with v_cols[0]:
             st.metric(
-                label="⚡ Active Candle Vol (RVol)",
+                label="⚡ فوليوم الشمعة النشطة (النسبي)",
                 value=f"{active_res['last_vol_fmt']} ({active_res['rvol']}x)",
-                delta=f"{active_res['rvol_pct']}% of Avg ({active_res['vol_ma_fmt']})"
+                delta=f"{active_res['rvol_pct']}% من المتوسط ({active_res['vol_ma_fmt']})"
             )
         with v_cols[1]:
             st.metric(
-                label="🌅 Pre-Market Volume",
+                label="🌅 سيولة ما قبل السوق (Pre-Market)",
                 value=active_res['pre_vol_fmt'],
-                delta=f"{active_res['pre_vol']:,} shares"
+                delta=f"{active_res['pre_vol']:,} سهم"
             )
         with v_cols[2]:
             st.metric(
-                label="🔥 Regular Session Volume",
+                label="🔥 سيولة السوق الرسمي (Regular)",
                 value=active_res['reg_vol_fmt'],
-                delta=f"{active_res['reg_vol']:,} shares"
+                delta=f"{active_res['reg_vol']:,} سهم"
             )
         with v_cols[3]:
             st.metric(
-                label="🌙 After-Hours Volume",
+                label="🌙 سيولة ما بعد السوق (After-Hours)",
                 value=active_res['post_vol_fmt'],
-                delta=f"{active_res['post_vol']:,} shares"
+                delta=f"{active_res['post_vol']:,} سهم"
             )
         with v_cols[4]:
             st.metric(
-                label="💎 Total Day Volume",
+                label="💎 السيولة الكلية لليوم (Total)",
                 value=active_res['total_vol_fmt'],
-                delta=f"{active_res['total_vol']:,} shares"
+                delta=f"{active_res['total_vol']:,} سهم"
             )
 
-        st.markdown(f"##### 📈 3. Averages & Technical Indicators ({interval} Timeframe)")
+        st.markdown("##### 📈 3. قراءات المتوسطات والمؤشرات الفنية على فريم (" + interval + ")")
         m_cols = st.columns(6)
         with m_cols[0]:
-            st.metric("VWAP (White)", f"${active_res['vwap']:.4f}", delta="Above VWAP" if active_res['entry1'] >= active_res['vwap'] else "Below VWAP", delta_color="normal" if active_res['entry1'] >= active_res['vwap'] else "inverse")
+            st.metric("VWAP (أبيض)", f"${active_res['vwap']:.4f}", delta="فوق VWAP" if active_res['entry1'] >= active_res['vwap'] else "تحت VWAP", delta_color="normal" if active_res['entry1'] >= active_res['vwap'] else "inverse")
         with m_cols[1]:
-            st.metric("EMA 9 | EMA 20", f"${active_res['ema9']:.4f} | ${active_res['ema20']:.4f}", delta="Above EMAs" if active_res['entry1'] >= active_res['ema20'] else "Below EMAs", delta_color="normal" if active_res['entry1'] >= active_res['ema20'] else "inverse")
+            st.metric("EMA 9 | EMA 20", f"${active_res['ema9']:.4f} | ${active_res['ema20']:.4f}", delta="فوق المتوسطات" if active_res['entry1'] >= active_res['ema20'] else "تحت المتوسطات", delta_color="normal" if active_res['entry1'] >= active_res['ema20'] else "inverse")
         with m_cols[2]:
             st.metric("EMA 50 | EMA 200", f"${active_res['ema50']:.4f} | ${active_res['ema200']:.4f}")
         with m_cols[3]:
-            st.metric("OBV | Stoch K", f"{active_res['obv_fmt']} | {active_res['stoch_k']}%", delta=f"Stoch D: {active_res['stoch_d']}%", delta_color="off")
+            st.metric("مؤشر OBV | Stoch", f"{active_res['obv_fmt']} | {active_res['stoch_k']}%", delta=f"Stoch D: {active_res['stoch_d']}%", delta_color="off")
         with m_cols[4]:
-            rsi_state = "Overbought ⚠️" if active_res['rsi'] >= 70 else ("Oversold 🟢" if active_res['rsi'] <= 35 else "Safe Zone ✔️")
-            st.metric("RSI (14)", f"{active_res['rsi']}", delta=rsi_state, delta_color="off")
+            rsi_state = "تشبع شرائي ⚠️" if active_res['rsi'] >= 70 else ("تشبع بيعي 🟢" if active_res['rsi'] <= 35 else "نطاق آمن ✔️")
+            st.metric("مؤشر RSI (14)", f"{active_res['rsi']}", delta=rsi_state, delta_color="off")
         with m_cols[5]:
-            st.metric("Distribution Pressure", f"{active_res['dist_pct']:.1f}%", delta=active_res['dist_status'], delta_color="inverse" if active_res['dist_pct'] >= 35 else "normal")
+            st.metric("مؤشر التصريف والضغط", f"{active_res['dist_pct']:.1f}%", delta=active_res['dist_status'], delta_color="inverse" if active_res['dist_pct'] >= 35 else "normal")
 
-        st.markdown("##### 🛡️ 4. Support/Resistance & Risk Management Plan")
+        st.markdown("##### 🛡️ 4. الدعم والمقاومة وخطة الدخول المقترحة وإدارة المخاطر")
         p_cols = st.columns(6)
         with p_cols[0]:
-            st.metric("🧱 Support | Resistance", f"${active_res['s1']:.4f} | ${active_res['r1']:.4f}", delta="Current Levels", delta_color="off")
+            st.metric("🧱 الدعم | المقاومة", f"${active_res['s1']:.4f} | ${active_res['r1']:.4f}", delta="مستويات السهم الحالية", delta_color="off")
         with p_cols[1]:
-            st.metric(f"1️⃣ Entry 1 ({split_e1}%)", f"${active_res['entry1']:.4f}", delta=f"Qty: {plan['shares_e1']:,} sh", delta_color="off")
+            st.metric(f"1️⃣ الدخول الأول ({split_e1}%)", f"${active_res['entry1']:.4f}", delta=f"الكمية: {plan['shares_e1']:,} سهم", delta_color="off")
         with p_cols[2]:
-            st.metric(f"2️⃣ Entry 2 ({100-split_e1}%)", f"${plan['entry2']:.4f}", delta=f"Qty: {plan['shares_e2']:,} sh", delta_color="off")
+            st.metric(f"2️⃣ الدخول الثاني ({100-split_e1}%)", f"${plan['entry2']:.4f}", delta=f"الكمية: {plan['shares_e2']:,} سهم", delta_color="off")
         with p_cols[3]:
-            st.metric("⚖️ Avg Price (Breakeven)", f"${plan['avg_entry']:.4f}", delta=f"Total: {plan['total_shares']:,} sh", delta_color="off")
+            st.metric("⚖️ متوسط السعر (التعادل)", f"${plan['avg_entry']:.4f}", delta=f"إجمالي: {plan['total_shares']:,} سهم", delta_color="off")
         with p_cols[4]:
-            st.metric(f"🛑 Safe Stop (-{plan['stop_pct']}%)", f"${plan['safe_stop']:.4f}", delta=f"Max Risk: -${plan['actual_loss_usd']:,.1f}", delta_color="inverse")
+            st.metric(f"🛑 الوقف الآمن (-{plan['stop_pct']}%)", f"${plan['safe_stop']:.4f}", delta=f"أقصى خسارة: -${plan['actual_loss_usd']:,.1f}", delta_color="inverse")
         with p_cols[5]:
-            st.metric("🎯 Target 1 (1.5R) | Target 2", f"${plan['target1']:.4f} | ${plan['target2']:.4f}", delta=f"T1 Profit: +${plan['profit_t1']:,.1f}", delta_color="normal")
+            st.metric("🎯 الهدف 1 (1.5R) | الهدف 2", f"${plan['target1']:.4f} | ${plan['target2']:.4f}", delta=f"ربح هـ1: +${plan['profit_t1']:,.1f}", delta_color="normal")
 
-    st.markdown(f"#### 📈 Live Interactive Chart ({active_res['symbol']}) — Timeframe: `{TIMEFRAME_LABELS[interval]}`")
+    st.markdown(f"#### 📈 الشارت التفاعلي المباشر لسهم ({active_res['symbol']}) — الفريم الزمني: `{TIMEFRAME_LABELS[interval]}`")
 
     df_c = active_res['df']
     x_labels = [ts.strftime("%m/%d %H:%M") for ts in df_c.index]
@@ -922,27 +923,27 @@ else:
         rows=8, cols=1, shared_xaxes=True, vertical_spacing=0.028,
         row_heights=[0.32, 0.09, 0.10, 0.10, 0.10, 0.10, 0.09, 0.10],
         subplot_titles=(
-            f"Price Action ({sym} - {interval} TF) + VWAP + EMAs + Liquidity Sweeps",
-            "Candle Volume + Volume MA 10",
-            "Institutional Flow % + Distribution Pressure %",
-            "Money Flow Index (MFI 14 — 80/20 zones)",
-            "On-Balance Volume (OBV + OBV EMA 10)",
-            "Stochastic Oscillator (14, 3, 3 — %K and %D)",
-            "Relative Strength Index (RSI 14 — 70/30 zones)",
-            "MACD Momentum"
+            f"حركة السعر ({sym} - فريم {interval}) + VWAP + المتوسطات + سحب السيولة",
+            "فوليوم الشمعة النشطة + متوسط السيولة (Vol MA 10)",
+            "دخول المؤسسات والسيولة الكبرى (Inst Flow %) + خط ضغط التصريف (Dist %)",
+            "مؤشر تدفق السيولة (MFI 14 — خطوط 80 و 20)",
+            "مؤشر التوازن الحجمي للسيولة (OBV + OBV EMA 10)",
+            "مؤشر ستوكاستيك (Stochastic 14, 3, 3 — %K و %D)",
+            "مؤشر القوة النسبية (RSI 14 — خط 70 و 30)",
+            "مؤشر الزخم والاتجاه (MACD)"
         )
     )
 
     fig.add_trace(go.Candlestick(
         x=x_labels, open=df_c['Open'], high=df_c['High'], low=df_c['Low'], close=df_c['Close'],
-        name="Price", increasing_line_color='#10b981', decreasing_line_color='#ef4444'
+        name="السعر", increasing_line_color='#10b981', decreasing_line_color='#ef4444'
     ), row=1, col=1)
 
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['VWAP'], mode='lines', name='VWAP (White)', line=dict(color='#ffffff', width=2.2)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA9'], mode='lines', name='EMA 9 (Pink)', line=dict(color='#ec4899', width=1.6, dash='dot')), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA20'], mode='lines', name='EMA 20 (Cyan)', line=dict(color='#06b6d4', width=2.0)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA50'], mode='lines', name='EMA 50 (Orange)', line=dict(color='#f59e0b', width=1.8)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA200'], mode='lines', name='EMA 200 (Purple)', line=dict(color='#a855f7', width=2.4)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=x_labels, y=df_c['VWAP'], mode='lines', name='VWAP (أبيض)', line=dict(color='#ffffff', width=2.2)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA9'], mode='lines', name='EMA 9 (وردي)', line=dict(color='#ec4899', width=1.6, dash='dot')), row=1, col=1)
+    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA20'], mode='lines', name='EMA 20 (سماوي)', line=dict(color='#06b6d4', width=2.0)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA50'], mode='lines', name='EMA 50 (برتقالي)', line=dict(color='#f59e0b', width=1.8)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA200'], mode='lines', name='EMA 200 (بنفسجي)', line=dict(color='#a855f7', width=2.4)), row=1, col=1)
 
     bull_sweep_mask = df_c['Sweep_Signal'] == 1
     bear_sweep_mask = df_c['Sweep_Signal'] == -1
@@ -950,37 +951,37 @@ else:
         fig.add_trace(go.Scatter(
             x=[x_labels[i] for i, m in enumerate(bull_sweep_mask) if m],
             y=(df_c.loc[bull_sweep_mask, 'Low'] * 0.994),
-            mode='markers', name='Bullish Sweep (Bottom)',
+            mode='markers', name='سحب سيولة شرائي (قاع)',
             marker=dict(symbol='triangle-up', size=11, color='#22c55e', line=dict(width=1, color='#ffffff'))
         ), row=1, col=1)
     if bear_sweep_mask.any():
         fig.add_trace(go.Scatter(
             x=[x_labels[i] for i, m in enumerate(bear_sweep_mask) if m],
             y=(df_c.loc[bear_sweep_mask, 'High'] * 1.006),
-            mode='markers', name='Bearish Sweep (Top Trap)',
+            mode='markers', name='سحب سيولة بيعي (مصيدة قمة)',
             marker=dict(symbol='triangle-down', size=11, color='#ef4444', line=dict(width=1, color='#ffffff'))
         ), row=1, col=1)
 
     fig.add_hrect(
         y0=plan['safe_stop'], y1=active_res['s1'], fillcolor="rgba(239, 68, 68, 0.18)",
-        line_width=0, annotation_text="Stop Hunting / Liquidity Pool Zone",
+        line_width=0, annotation_text="منطقة التلاعب (Stop Hunting / Liquidity Pool)",
         annotation_position="bottom left", annotation_font_color="#fca5a5", row=1, col=1
     )
-    fig.add_hline(y=active_res['s1'], line_dash="dot", line_width=1.5, line_color="#fbbf24", annotation_text=f"Support: ${active_res['s1']:.4f}", annotation_position="top right", row=1, col=1)
-    fig.add_hline(y=active_res['r1'], line_dash="dot", line_width=1.5, line_color="#c084fc", annotation_text=f"Resistance: ${active_res['r1']:.4f}", annotation_position="bottom right", row=1, col=1)
-    fig.add_hline(y=active_res['entry1'], line_dash="solid", line_width=1.4, line_color="#38bdf8", annotation_text=f"Entry 1: ${active_res['entry1']:.4f}", annotation_position="top left", row=1, col=1)
+    fig.add_hline(y=active_res['s1'], line_dash="dot", line_width=1.5, line_color="#fbbf24", annotation_text=f"الدعم: ${active_res['s1']:.4f}", annotation_position="top right", row=1, col=1)
+    fig.add_hline(y=active_res['r1'], line_dash="dot", line_width=1.5, line_color="#c084fc", annotation_text=f"المقاومة: ${active_res['r1']:.4f}", annotation_position="bottom right", row=1, col=1)
+    fig.add_hline(y=active_res['entry1'], line_dash="solid", line_width=1.4, line_color="#38bdf8", annotation_text=f"الدخول 1: ${active_res['entry1']:.4f}", annotation_position="top left", row=1, col=1)
     if split_e1 < 100:
-        fig.add_hline(y=plan['entry2'], line_dash="dot", line_width=1.4, line_color="#a5b4fc", annotation_text=f"Entry 2: ${plan['entry2']:.4f}", annotation_position="bottom left", row=1, col=1)
-    fig.add_hline(y=plan['safe_stop'], line_width=2.2, line_color="#ef4444", annotation_text=f"✖ Stop: ${plan['safe_stop']:.4f}", annotation_position="bottom left", row=1, col=1)
-    fig.add_hline(y=plan['target1'], line_dash="dash", line_color="#10b981", annotation_text=f"Target 1: ${plan['target1']:.4f}", annotation_position="top left", row=1, col=1)
+        fig.add_hline(y=plan['entry2'], line_dash="dot", line_width=1.4, line_color="#a5b4fc", annotation_text=f"الدخول 2: ${plan['entry2']:.4f}", annotation_position="bottom left", row=1, col=1)
+    fig.add_hline(y=plan['safe_stop'], line_width=2.2, line_color="#ef4444", annotation_text=f"✖ الوقف: ${plan['safe_stop']:.4f}", annotation_position="bottom left", row=1, col=1)
+    fig.add_hline(y=plan['target1'], line_dash="dash", line_color="#10b981", annotation_text=f"الهدف 1: ${plan['target1']:.4f}", annotation_position="top left", row=1, col=1)
 
     vol_colors = ['#10b981' if c >= o else '#ef4444' for c, o in zip(df_c['Close'], df_c['Open'])]
-    fig.add_trace(go.Bar(x=x_labels, y=df_c['Volume'], name="Volume", marker_color=vol_colors), row=2, col=1)
+    fig.add_trace(go.Bar(x=x_labels, y=df_c['Volume'], name="السيولة (Volume)", marker_color=vol_colors), row=2, col=1)
     fig.add_trace(go.Scatter(x=x_labels, y=df_c['Vol_MA'], name="Vol MA 10", line=dict(color='#facc15', width=1.8)), row=2, col=1)
 
     inst_colors = ['#10b981' if v >= 0 else '#ef4444' for v in df_c['Inst_Flow']]
-    fig.add_trace(go.Bar(x=x_labels, y=df_c['Inst_Flow'], name="Inst Flow (%)", marker_color=inst_colors), row=3, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Distribution_Pressure'], mode='lines', name="Dist Pressure (%)", line=dict(color='#fbbf24', width=1.8, dash='dot')), row=3, col=1)
+    fig.add_trace(go.Bar(x=x_labels, y=df_c['Inst_Flow'], name="دخول المؤسسات (%)", marker_color=inst_colors), row=3, col=1)
+    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Distribution_Pressure'], mode='lines', name="ضغط التصريف (%)", line=dict(color='#fbbf24', width=1.8, dash='dot')), row=3, col=1)
     fig.add_hline(y=0, line_dash="solid", line_color="#64748b", line_width=1.0, row=3, col=1)
 
     fig.add_trace(go.Scatter(x=x_labels, y=df_c['MFI'], mode='lines', name='MFI (14)', line=dict(color='#22c55e', width=2.0)), row=4, col=1)
@@ -1010,12 +1011,11 @@ else:
     fig.add_trace(go.Scatter(x=x_labels, y=df_c['Signal'], name="Signal", line=dict(color='#f97316', width=1.5)), row=8, col=1)
 
     for annotation in fig['layout']['annotations']:
-        annotation['font'] = dict(size=12, color='#38bdf8', family='Segoe UI')
+        annotation['font'] = dict(size=12, color='#38bdf8', family='Tahoma')
 
     fig.update_xaxes(type='category', nticks=16, gridcolor='#1e293b')
     fig.update_yaxes(gridcolor='#1e293b', side='right')
     fig.update_layout(
-        uirevision='constant',
         template="plotly_dark",
         height=1520,
         xaxis_rangeslider_visible=False,
