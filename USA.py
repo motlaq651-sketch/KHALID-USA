@@ -106,39 +106,35 @@ def trigger_sound_alert(alert_type="buy"):
     components.html(js, height=0, width=0)
 
 def get_riyadh_session_info(override_mode="AUTO"):
-    tz = pytz.timezone('Asia/Riyadh')
-    now_riyadh = datetime.now(tz)
-    weekday = now_riyadh.weekday()
-    time_dec = now_riyadh.hour + (now_riyadh.minute / 60.0)
+    now_riyadh = datetime.now(pytz.timezone('Asia/Riyadh'))
+    now_et = datetime.now(pytz.timezone('America/New_York'))
+    et_dec = now_et.hour + (now_et.minute / 60.0)
     time_str = now_riyadh.strftime("%I:%M:%S %p")
     days_ar = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
-    day_name = days_ar[weekday]
+    day_name = days_ar[now_riyadh.weekday()]
+
+    # فرق الرياض عن نيويورك 7 ساعات صيفاً و 8 ساعات شتاءً
+    diff = int((now_riyadh.utcoffset() - now_et.utcoffset()).total_seconds() // 3600)
+    def ry(h):
+        total = int((h + diff) * 60) % 1440
+        hh, mm = divmod(total, 60)
+        return f"{hh % 12 or 12}:{mm:02d}{'ص' if hh < 12 else 'م'}"
 
     if override_mode != "AUTO":
-        session_code = override_mode
+        session_code, auto_note = override_mode, " (فلتر يدوي نشط)"
+    elif now_et.weekday() < 5 and 4.0 <= et_dec < 9.5:
+        session_code, auto_note = "PRE_MARKET", " (تلقائي)"
+    elif now_et.weekday() < 5 and 9.5 <= et_dec < 16.0:
+        session_code, auto_note = "LIVE_MARKET", " (تلقائي)"
+    elif now_et.weekday() < 5 and 16.0 <= et_dec < 20.0:
+        session_code, auto_note = "AFTER_HOURS", " (تلقائي)"
     else:
-        if (weekday == 5 and time_dec >= 4.0) or weekday == 6 or (weekday == 0 and time_dec < 12.0):
-            session_code = "LIVE_MARKET"
-            auto_note = " (عطلة نهاية الأسبوع - يعرض تقييم الجلسة الرسمية)"
-        elif 12.0 <= time_dec < 17.5:
-            session_code = "PRE_MARKET"
-            auto_note = " (تلقائي)"
-        elif 17.5 <= time_dec <= 23.999:
-            session_code = "LIVE_MARKET"
-            auto_note = " (تلقائي)"
-        elif 0.0 <= time_dec < 4.0:
-            session_code = "AFTER_HOURS"
-            auto_note = " (تلقائي)"
-        else:
-            session_code = "LIVE_MARKET"
-            auto_note = " (إغلاق السوق - يعرض تقييم الجلسة الرسمية)"
-    if override_mode != "AUTO":
-        auto_note = " (فلتر يدوي نشط)"
+        session_code, auto_note = "LIVE_MARKET", " (السوق مغلق - يعرض تقييم الجلسة الرسمية)"
 
     if session_code == "PRE_MARKET":
         return {
             "code": "PRE_MARKET",
-            "title": f"🌅 فلتر ما قبل الافتتاح (12:00م - 5:30م){auto_note}",
+            "title": f"🌅 فلتر ما قبل الافتتاح ({ry(4)} - {ry(9.5)}){auto_note}",
             "rule_desc": "يرتب الأسهم حسب سيولة Pre-Market فقط + شذوذ فوليوم الشمعة (RVol ≥ 1.8x) + التداول فوق VWAP و EMA 9",
             "color": "#f59e0b",
             "min_candle_vol": 8000,
@@ -149,7 +145,7 @@ def get_riyadh_session_info(override_mode="AUTO"):
     elif session_code == "AFTER_HOURS":
         return {
             "code": "AFTER_HOURS",
-            "title": f"🌙 فلتر ما بعد الإغلاق (12:00ص - 4:00فجراً){auto_note}",
+            "title": f"🌙 فلتر ما بعد الإغلاق ({ry(16)} - {ry(20)}){auto_note}",
             "rule_desc": "يرتب الأسهم حسب سيولة After-Hours الليلية فقط + الثبات فوق VWAP و EMA 20 (الأسهم ذات السيولة الليلية 0 تُستبعد لأسفل الجدول)",
             "color": "#818cf8",
             "min_candle_vol": 5000,
@@ -160,7 +156,7 @@ def get_riyadh_session_info(override_mode="AUTO"):
     else:
         return {
             "code": "LIVE_MARKET",
-            "title": f"🔥 فلتر السوق الرسمي (5:30م - 12:00ص){auto_note}",
+            "title": f"🔥 فلتر السوق الرسمي ({ry(9.5)} - {ry(16)}){auto_note}",
             "rule_desc": "يرتب الأسهم حسب سيولة السوق الرسمي (Regular ≥ 100K) + فوليوم الشمعة (≥ 40K) + ترتيب EMA 9 > EMA 20 > VWAP وزخم MACD",
             "color": "#10b981",
             "min_candle_vol": 40000,
@@ -169,14 +165,18 @@ def get_riyadh_session_info(override_mode="AUTO"):
             "time_str": f"{day_name} {time_str}"
         }
 
-def discover_market_movers(min_p, max_p, max_float_m):
+def discover_market_movers(min_p, max_p, max_float_m, session_code="LIVE_MARKET"):
     discovered = []
+    vol_field, min_vol, sort_field = {
+        "PRE_MARKET": ("premarket_volume", 10000, "premarket_volume"),
+        "AFTER_HOURS": ("postmarket_volume", 10000, "postmarket_volume"),
+    }.get(session_code, ("volume", 50000, "relative_volume_10d_calc"))
     try:
         url = "https://scanner.tradingview.com/america/scan"
         payload = {
             "filter": [
                 {"left": "close", "operation": "in_range", "right": [min_p, max_p]},
-                {"left": "volume", "operation": "greater", "right": 50000},
+                {"left": vol_field, "operation": "greater", "right": min_vol},
                 {"left": "exchange", "operation": "in_range", "right": ["AMEX", "NASDAQ", "NYSE"]},
                 {"left": "is_primary", "operation": "equal", "right": True}
             ],
@@ -184,7 +184,7 @@ def discover_market_movers(min_p, max_p, max_float_m):
             "markets": ["america"],
             "symbols": {"query": {"types": ["stock"]}, "tickers": []},
             "columns": ["name", "close", "change", "volume", "relative_volume_10d_calc", "float_shares_outstanding"],
-            "sort": {"sortBy": "relative_volume_10d_calc", "sortOrder": "desc"},
+            "sort": {"sortBy": sort_field, "sortOrder": "desc"},
             "range": [0, 30]
         }
         resp = requests.post(url, json=payload, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
@@ -210,6 +210,26 @@ def discover_market_movers(min_p, max_p, max_float_m):
             combined.append(s)
     return combined[:18]
 
+def fetch_extended_volumes(symbols):
+    """فوليوم ما قبل/بعد السوق من TradingView لأن Yahoo يرجعه غالباً صفر."""
+    try:
+        payload = {
+            "filter": [{"left": "name", "operation": "in_range", "right": list(symbols)}],
+            "markets": ["america"],
+            "columns": ["name", "premarket_volume", "postmarket_volume"],
+            "range": [0, 200]
+        }
+        resp = requests.post("https://scanner.tradingview.com/america/scan", json=payload,
+                             headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
+        resp.raise_for_status()
+        out = {}
+        for item in resp.json().get("data", []):
+            name, pre, post = item["d"][:3]
+            out[str(name)] = {"pre": int(pre or 0), "post": int(post or 0)}
+        return out, None
+    except Exception as e:
+        return {}, str(e)
+
 def get_float_millions(symbol):
     if symbol in st.session_state.float_cache:
         return st.session_state.float_cache[symbol]
@@ -234,6 +254,7 @@ def get_stock_data(symbol, interval):
         period = "2mo"
     try:
         df = yf.Ticker(symbol).history(period=period, interval=interval, prepost=True)
+        df = df.dropna(subset=['Open', 'High', 'Low', 'Close'])
         if not df.empty and len(df) >= 20:
             return df.copy()
     except Exception:
@@ -252,17 +273,26 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
     except Exception:
         df_et = df_full.copy()
 
+    df_et = df_et.copy()
+    df_et['Volume'] = df_et['Volume'].fillna(0)
     nonzero_df = df_et[df_et['Volume'] > 0]
-    if nonzero_df.empty:
-        return None
 
-    latest_date = nonzero_df.index[-1].date()
+    # اليوم الحالي = تاريخ آخر شمعة (حتى لو فوليومها صفر)
+    latest_date = df_et.index[-1].date()
     day_df = df_et[df_et.index.date == latest_date]
     times = day_df.index.time
 
     pre_market_vol = int(day_df.loc[times < dtime(9, 30), 'Volume'].sum())
     regular_market_vol = int(day_df.loc[(times >= dtime(9, 30)) & (times < dtime(16, 0)), 'Volume'].sum())
     after_hours_vol = int(day_df.loc[times >= dtime(16, 0), 'Volume'].sum())
+    # تعويض فوليوم الجلسات الممتدة من TradingView (لليوم الحالي فقط)
+    ext = st.session_state.get("ext_volumes", {}).get(symbol, {})
+    now_et = datetime.now(pytz.timezone('America/New_York'))
+    if latest_date == now_et.date():
+        if now_et.time() >= dtime(4, 0):
+            pre_market_vol = max(pre_market_vol, ext.get("pre", 0))
+        if now_et.time() >= dtime(16, 0):
+            after_hours_vol = max(after_hours_vol, ext.get("post", 0))
     total_day_vol = pre_market_vol + regular_market_vol + after_hours_vol
 
     df_et['EMA9'] = df_et['Close'].ewm(span=9, adjust=False).mean()
@@ -272,7 +302,11 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
 
     tp = (df_et['High'] + df_et['Low'] + df_et['Close']) / 3.0
     pv = tp * df_et['Volume']
-    df_et['VWAP'] = pv.groupby(df_et.index.date).cumsum() / df_et['Volume'].replace(0, 1).groupby(df_et.index.date).cumsum()
+    cum_pv = pv.groupby(df_et.index.date).cumsum()
+    cum_vol = df_et['Volume'].groupby(df_et.index.date).cumsum()
+    avg_tp = tp.groupby(df_et.index.date).transform(lambda x: x.expanding().mean())
+    # بدون فوليوم (بداية البري ماركت) نستخدم متوسط السعر بدل ما ينزل الخط للصفر
+    df_et['VWAP'] = (cum_pv / cum_vol.replace(0, np.nan)).fillna(avg_tp)
 
     active_vols = df_et['Volume'].replace(0, np.nan).ffill().fillna(1.0)
     df_et['Vol_MA'] = active_vols.rolling(window=10, min_periods=1).mean()
@@ -291,7 +325,7 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
     pos_mf_14 = pos_mf.rolling(window=14, min_periods=1).sum()
     neg_mf_14 = neg_mf.rolling(window=14, min_periods=1).sum()
     mfr = pos_mf_14 / neg_mf_14.replace(0, 1e-9)
-    df_et['MFI'] = (100 - (100 / (1 + mfr))).fillna(50.0)
+    df_et['MFI'] = (100 - (100 / (1 + mfr))).fillna(50.0).mask((pos_mf_14 + neg_mf_14) == 0, 50.0)
 
     obv_dir = np.where(df_et['Close'] > df_et['Close'].shift(1), 1, np.where(df_et['Close'] < df_et['Close'].shift(1), -1, 0))
     df_et['OBV'] = (obv_dir * df_et['Volume']).cumsum()
@@ -356,17 +390,16 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
     df_et['Signal'] = df_et['MACD'].ewm(span=9, adjust=False).mean()
     df_et['Hist'] = df_et['MACD'] - df_et['Signal']
 
-    df_chart = df_et[df_et['Volume'] > 0].tail(85).copy()
-    if len(df_chart) < 15:
-        df_chart = df_et.tail(85).copy()
+    # كل الشموع تظهر بالشارت، بما فيها شموع قبل وبعد السوق
+    df_chart = df_et.tail(85).copy()
 
     scode = session_info['code']
     if scode == "PRE_MARKET":
-        session_candles = day_df.loc[(times < dtime(9, 30)) & (day_df['Volume'] > 0)]
+        session_candles = day_df.loc[(times < dtime(9, 30))]
         target_session_vol = pre_market_vol
         session_label_short = "ما قبل السوق"
     elif scode == "AFTER_HOURS":
-        session_candles = day_df.loc[(times >= dtime(16, 0)) & (day_df['Volume'] > 0)]
+        session_candles = day_df.loc[(times >= dtime(16, 0))]
         target_session_vol = after_hours_vol
         session_label_short = "ما بعد الإغلاق"
     else:
@@ -374,13 +407,16 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
         target_session_vol = regular_market_vol
         session_label_short = "السوق الرسمي"
 
-    if not session_candles.empty:
-        last_vol = int(session_candles['Volume'].iloc[-1])
-        prev_10 = session_candles['Volume'].tail(11).iloc[:-1]
-        vol_ma_now = float(prev_10.mean()) if not prev_10.empty else float(nonzero_df['Volume'].tail(10).mean())
+    # هل شموع الجلسة الممتدة بدون فوليوم من المصدر؟
+    ext_no_vol = scode != "LIVE_MARKET" and not session_candles.empty and session_candles['Volume'].tail(3).sum() == 0
+
+    active = session_candles[session_candles['Volume'] > 0]
+    if ext_no_vol:
+        last_vol, vol_ma_now = 0, 1.0
     else:
-        last_vol = int(nonzero_df['Volume'].iloc[-1])
-        prev_10 = nonzero_df['Volume'].tail(11).iloc[:-1]
+        source = active if not active.empty else nonzero_df
+        last_vol = int(source['Volume'].iloc[-1]) if not source.empty else 0
+        prev_10 = source['Volume'].tail(11).iloc[:-1]
         vol_ma_now = float(prev_10.mean()) if not prev_10.empty else max(float(last_vol), 1.0)
 
     vol_ma_now = max(vol_ma_now, 1.0)
@@ -405,7 +441,10 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
     macd_hist_now = float(df_et['Hist'].iloc[-1])
 
     float_m = get_float_millions(symbol)
-    prev_close = float(day_df['Open'].iloc[0]) if not day_df.empty else float(df_chart['Open'].iloc[0])
+    # التغير محسوب من إغلاق السوق الرسمي السابق
+    prior = df_et[df_et.index.date < latest_date]
+    prior = prior[(prior.index.time >= dtime(9, 30)) & (prior.index.time < dtime(16, 0))]
+    prev_close = float(prior['Close'].iloc[-1]) if not prior.empty else float(day_df['Open'].iloc[0])
     change_pct = round(((entry1 - prev_close) / max(prev_close, 0.0001)) * 100, 2)
 
     recent = df_chart.tail(30)
@@ -468,7 +507,7 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
             signal_status = "💤 لا توجد سيولة ما قبل السوق (0 سهم)"
             signal_color, alert_level = "#64748b", 0
             score = -50.0 + (total_day_vol / 1_000_000.0)
-        elif pre_market_vol >= session_info['min_target_session_vol'] and rvol >= session_info['min_rvol'] and above_vwap and above_ema9:
+        elif pre_market_vol >= session_info['min_target_session_vol'] and (rvol >= session_info['min_rvol'] or (ext_no_vol and change_pct > 0)) and above_vwap and above_ema9:
             signal_status = "🌅🚀 اختراق ما قبل السوق (Pre-Market Breakout)"
             signal_color, alert_level = "#10b981", 2
             score = 150.0 + (pre_market_vol / 10000.0) + (rvol * 10.0) + change_pct
@@ -486,7 +525,7 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
             signal_status = "💤 خامل بعد الإغلاق (سيولة الجلسة 0)"
             signal_color, alert_level = "#64748b", 0
             score = -50.0 + (regular_market_vol / 1_000_000.0)
-        elif after_hours_vol >= session_info['min_target_session_vol'] and rvol >= session_info['min_rvol'] and above_vwap and above_ema20:
+        elif after_hours_vol >= session_info['min_target_session_vol'] and (rvol >= session_info['min_rvol'] or (ext_no_vol and change_pct > 0)) and above_vwap and above_ema20:
             signal_status = "🌙🚀 انفجار ما بعد الإغلاق (After-Hours Runner)"
             signal_color, alert_level = "#10b981", 2
             score = 150.0 + (after_hours_vol / 10000.0) + (rvol * 10.0) + change_pct
@@ -522,7 +561,14 @@ def evaluate_stock_for_session(symbol, df_full, session_info):
             signal_color, alert_level = "#94a3b8", 0
             score = (regular_market_vol / 200000.0) + rvol
 
+    if ext_no_vol:
+        na = "غير متوفر (لا يوجد فوليوم شموع خارج السوق)"
+        inst_status_desc = dist_status_desc = sweep_status_desc = na
+        sweep_effective = 0
+        smart_money_summary = "**تنبيه:** مؤشرات السيولة الذكية و RVol و MFI و OBV لا يعتمد عليها الآن لأن مصدر البيانات لا يرسل فوليوم الشموع خارج السوق الرسمي."
+
     return {
+        "ext_no_vol": ext_no_vol,
         "symbol": symbol, "df": df_chart, "score": round(score, 2),
         "entry1": round(entry1, 4), "s1": round(s1, 4), "r1": round(r1, 4),
         "last_vol": last_vol, "last_vol_fmt": format_vol(last_vol),
@@ -588,6 +634,8 @@ def get_entry_recommendation(res, plan, min_p, max_p, max_fl):
         return "❌ لا ينصح للشراء (مرصود تصريف مؤسسي واضح)"
     if res['sweep_val'] == -1 and res['dist_pct'] >= 35:
         return "⚠️ احذر الشراء الآن (مصيدة قمة وسحب سيولة علوي)"
+    if res['ext_no_vol'] and res['alert_level'] >= 1:
+        return "⚠️ حركة خارج السوق: تأكد من الفوليوم والسبريد قبل الدخول"
     if res['alert_level'] == 2:
         return "✅ ينصح للشراء الآن (مطابق لشروط المؤسسات)"
     elif res['alert_level'] == 1:
@@ -617,6 +665,9 @@ with st.sidebar:
     st.markdown("### 🤖 التحديث التلقائي الحقيقي (Auto-Pilot)")
     auto_refresh = st.checkbox("⚡ تفعيل التحديث التلقائي المباشر", value=True)
     refresh_sec = st.selectbox("⏱️ سرعة تحديث البيانات:", options=[20, 30, 60], index=1, format_func=lambda x: f"كل {x} ثانية")
+
+    live_chart = st.checkbox("📈 شارت لحظي (يتحدث لوحده)", value=True)
+    chart_sec = st.selectbox("⏱️ سرعة تحديث الشارت:", options=[3, 5, 10], index=1, format_func=lambda x: f"كل {x} ثوانٍ")
 
     st.markdown("---")
     st.markdown("### 💰 إدارة رأس المال والخطة")
@@ -655,7 +706,7 @@ session_info = get_riyadh_session_info(session_mode)
 
 def fetch_fresh_market_data():
     with st.spinner(f"📡 جاري سحب أحدث الشموع والسيولة على فريم ({interval})..."):
-        symbols = discover_market_movers(min_price, max_price, max_float) if discover_all else list(BASE_WATCHLIST)
+        symbols = discover_market_movers(min_price, max_price, max_float, session_info["code"]) if discover_all else list(BASE_WATCHLIST)
         if custom_symbol and custom_symbol not in symbols:
             symbols.insert(0, custom_symbol)
 
@@ -666,10 +717,11 @@ def fetch_fresh_market_data():
                 raw_dict[sym] = df
 
         st.session_state.raw_market_data = raw_dict
+        st.session_state.ext_volumes, st.session_state.ext_error = fetch_extended_volumes(raw_dict.keys())
         tz = pytz.timezone('Asia/Riyadh')
         st.session_state.last_update_time = datetime.now(tz).strftime("%I:%M:%S %p")
 
-current_fetch_key = (interval, min_price, max_price, max_float, discover_all, custom_symbol)
+current_fetch_key = (interval, min_price, max_price, max_float, discover_all, custom_symbol, session_info["code"])
 need_fresh_network_fetch = (
     manual_refresh
     or not st.session_state.raw_market_data
@@ -681,6 +733,11 @@ if need_fresh_network_fetch:
     fetch_fresh_market_data()
     st.session_state.last_fetch_key = current_fetch_key
     st.session_state.last_refresh_tick = refresh_tick
+
+if st.session_state.get("ext_error"):
+    st.warning(f"⚠️ تعذر جلب فوليوم قبل/بعد السوق من TradingView: {st.session_state.ext_error}")
+if auto_refresh and not HAS_AUTOREFRESH:
+    st.warning("⚠️ تحديث الرادار التلقائي متوقف: ثبّت المكتبة streamlit-autorefresh")
 
 results = []
 for sym, df_raw in st.session_state.raw_market_data.items():
@@ -913,126 +970,150 @@ else:
         with p_cols[5]:
             st.metric("🎯 الهدف 1 (1.5R) | الهدف 2", f"${plan['target1']:.4f} | ${plan['target2']:.4f}", delta=f"ربح هـ1: +${plan['profit_t1']:,.1f}", delta_color="normal")
 
-    st.markdown(f"#### 📈 الشارت التفاعلي المباشر لسهم ({active_res['symbol']}) — الفريم الزمني: `{TIMEFRAME_LABELS[interval]}`")
+    @st.fragment(run_every=chart_sec if live_chart else None)
+    def render_live_chart(base_res):
+        # هذا الجزء فقط يعاد تشغيله، بدون إعادة تحميل الصفحة كاملة
+        active_res = base_res
+        if live_chart:
+            df_live = get_stock_data(base_res['symbol'], interval)
+            fresh = evaluate_stock_for_session(base_res['symbol'], df_live, session_info) if not df_live.empty else None
+            if fresh:
+                active_res = fresh
+                st.session_state.raw_market_data[base_res['symbol']] = df_live
+            else:
+                st.caption("⚠️ تعذر تحديث الشارت الآن، المعروض آخر بيانات ناجحة")
+        plan = compute_trade_plan(active_res, capital, risk_pct, buffer_pct, split_e1)
 
-    df_c = active_res['df']
-    x_labels = [ts.strftime("%m/%d %H:%M") for ts in df_c.index]
-    sym = active_res['symbol']
+        st.markdown(f"#### 📈 الشارت التفاعلي المباشر لسهم ({active_res['symbol']}) — الفريم الزمني: `{TIMEFRAME_LABELS[interval]}`")
 
-    fig = make_subplots(
-        rows=8, cols=1, shared_xaxes=True, vertical_spacing=0.028,
-        row_heights=[0.32, 0.09, 0.10, 0.10, 0.10, 0.10, 0.09, 0.10],
-        subplot_titles=(
-            f"حركة السعر ({sym} - فريم {interval}) + VWAP + المتوسطات + سحب السيولة",
-            "فوليوم الشمعة النشطة + متوسط السيولة (Vol MA 10)",
-            "دخول المؤسسات والسيولة الكبرى (Inst Flow %) + خط ضغط التصريف (Dist %)",
-            "مؤشر تدفق السيولة (MFI 14 — خطوط 80 و 20)",
-            "مؤشر التوازن الحجمي للسيولة (OBV + OBV EMA 10)",
-            "مؤشر ستوكاستيك (Stochastic 14, 3, 3 — %K و %D)",
-            "مؤشر القوة النسبية (RSI 14 — خط 70 و 30)",
-            "مؤشر الزخم والاتجاه (MACD)"
+        last_ts = active_res['df'].index[-1]
+        st.caption(
+            f"💲 آخر سعر: **${active_res['entry1']:.4f}** ({active_res['change_pct']:+}%) | "
+            f"آخر شمعة: {last_ts.strftime('%H:%M')} بتوقيت نيويورك | "
+            f"وقت السحب: {datetime.now(pytz.timezone('Asia/Riyadh')).strftime('%I:%M:%S %p')}"
         )
-    )
 
-    fig.add_trace(go.Candlestick(
-        x=x_labels, open=df_c['Open'], high=df_c['High'], low=df_c['Low'], close=df_c['Close'],
-        name="السعر", increasing_line_color='#10b981', decreasing_line_color='#ef4444'
-    ), row=1, col=1)
+        df_c = active_res['df']
+        x_labels = [ts.strftime("%m/%d %H:%M") for ts in df_c.index]
+        sym = active_res['symbol']
 
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['VWAP'], mode='lines', name='VWAP (أبيض)', line=dict(color='#ffffff', width=2.2)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA9'], mode='lines', name='EMA 9 (وردي)', line=dict(color='#ec4899', width=1.6, dash='dot')), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA20'], mode='lines', name='EMA 20 (سماوي)', line=dict(color='#06b6d4', width=2.0)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA50'], mode='lines', name='EMA 50 (برتقالي)', line=dict(color='#f59e0b', width=1.8)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA200'], mode='lines', name='EMA 200 (بنفسجي)', line=dict(color='#a855f7', width=2.4)), row=1, col=1)
+        fig = make_subplots(
+            rows=8, cols=1, shared_xaxes=True, vertical_spacing=0.028,
+            row_heights=[0.32, 0.09, 0.10, 0.10, 0.10, 0.10, 0.09, 0.10],
+            subplot_titles=(
+                f"حركة السعر ({sym} - فريم {interval}) + VWAP + المتوسطات + سحب السيولة",
+                "فوليوم الشمعة النشطة + متوسط السيولة (Vol MA 10)",
+                "دخول المؤسسات والسيولة الكبرى (Inst Flow %) + خط ضغط التصريف (Dist %)",
+                "مؤشر تدفق السيولة (MFI 14 — خطوط 80 و 20)",
+                "مؤشر التوازن الحجمي للسيولة (OBV + OBV EMA 10)",
+                "مؤشر ستوكاستيك (Stochastic 14, 3, 3 — %K و %D)",
+                "مؤشر القوة النسبية (RSI 14 — خط 70 و 30)",
+                "مؤشر الزخم والاتجاه (MACD)"
+            )
+        )
 
-    bull_sweep_mask = df_c['Sweep_Signal'] == 1
-    bear_sweep_mask = df_c['Sweep_Signal'] == -1
-    if bull_sweep_mask.any():
-        fig.add_trace(go.Scatter(
-            x=[x_labels[i] for i, m in enumerate(bull_sweep_mask) if m],
-            y=(df_c.loc[bull_sweep_mask, 'Low'] * 0.994),
-            mode='markers', name='سحب سيولة شرائي (قاع)',
-            marker=dict(symbol='triangle-up', size=11, color='#22c55e', line=dict(width=1, color='#ffffff'))
-        ), row=1, col=1)
-    if bear_sweep_mask.any():
-        fig.add_trace(go.Scatter(
-            x=[x_labels[i] for i, m in enumerate(bear_sweep_mask) if m],
-            y=(df_c.loc[bear_sweep_mask, 'High'] * 1.006),
-            mode='markers', name='سحب سيولة بيعي (مصيدة قمة)',
-            marker=dict(symbol='triangle-down', size=11, color='#ef4444', line=dict(width=1, color='#ffffff'))
+        fig.add_trace(go.Candlestick(
+            x=x_labels, open=df_c['Open'], high=df_c['High'], low=df_c['Low'], close=df_c['Close'],
+            name="السعر", increasing_line_color='#10b981', decreasing_line_color='#ef4444'
         ), row=1, col=1)
 
-    fig.add_hrect(
-        y0=plan['safe_stop'], y1=active_res['s1'], fillcolor="rgba(239, 68, 68, 0.18)",
-        line_width=0, annotation_text="منطقة التلاعب (Stop Hunting / Liquidity Pool)",
-        annotation_position="bottom left", annotation_font_color="#fca5a5", row=1, col=1
-    )
-    fig.add_hline(y=active_res['s1'], line_dash="dot", line_width=1.5, line_color="#fbbf24", annotation_text=f"الدعم: ${active_res['s1']:.4f}", annotation_position="top right", row=1, col=1)
-    fig.add_hline(y=active_res['r1'], line_dash="dot", line_width=1.5, line_color="#c084fc", annotation_text=f"المقاومة: ${active_res['r1']:.4f}", annotation_position="bottom right", row=1, col=1)
-    fig.add_hline(y=active_res['entry1'], line_dash="solid", line_width=1.4, line_color="#38bdf8", annotation_text=f"الدخول 1: ${active_res['entry1']:.4f}", annotation_position="top left", row=1, col=1)
-    if split_e1 < 100:
-        fig.add_hline(y=plan['entry2'], line_dash="dot", line_width=1.4, line_color="#a5b4fc", annotation_text=f"الدخول 2: ${plan['entry2']:.4f}", annotation_position="bottom left", row=1, col=1)
-    fig.add_hline(y=plan['safe_stop'], line_width=2.2, line_color="#ef4444", annotation_text=f"✖ الوقف: ${plan['safe_stop']:.4f}", annotation_position="bottom left", row=1, col=1)
-    fig.add_hline(y=plan['target1'], line_dash="dash", line_color="#10b981", annotation_text=f"الهدف 1: ${plan['target1']:.4f}", annotation_position="top left", row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['VWAP'], mode='lines', name='VWAP (أبيض)', line=dict(color='#ffffff', width=2.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA9'], mode='lines', name='EMA 9 (وردي)', line=dict(color='#ec4899', width=1.6, dash='dot')), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA20'], mode='lines', name='EMA 20 (سماوي)', line=dict(color='#06b6d4', width=2.0)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA50'], mode='lines', name='EMA 50 (برتقالي)', line=dict(color='#f59e0b', width=1.8)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['EMA200'], mode='lines', name='EMA 200 (بنفسجي)', line=dict(color='#a855f7', width=2.4)), row=1, col=1)
 
-    vol_colors = ['#10b981' if c >= o else '#ef4444' for c, o in zip(df_c['Close'], df_c['Open'])]
-    fig.add_trace(go.Bar(x=x_labels, y=df_c['Volume'], name="السيولة (Volume)", marker_color=vol_colors), row=2, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Vol_MA'], name="Vol MA 10", line=dict(color='#facc15', width=1.8)), row=2, col=1)
+        bull_sweep_mask = df_c['Sweep_Signal'] == 1
+        bear_sweep_mask = df_c['Sweep_Signal'] == -1
+        if bull_sweep_mask.any():
+            fig.add_trace(go.Scatter(
+                x=[x_labels[i] for i, m in enumerate(bull_sweep_mask) if m],
+                y=(df_c.loc[bull_sweep_mask, 'Low'] * 0.994),
+                mode='markers', name='سحب سيولة شرائي (قاع)',
+                marker=dict(symbol='triangle-up', size=11, color='#22c55e', line=dict(width=1, color='#ffffff'))
+            ), row=1, col=1)
+        if bear_sweep_mask.any():
+            fig.add_trace(go.Scatter(
+                x=[x_labels[i] for i, m in enumerate(bear_sweep_mask) if m],
+                y=(df_c.loc[bear_sweep_mask, 'High'] * 1.006),
+                mode='markers', name='سحب سيولة بيعي (مصيدة قمة)',
+                marker=dict(symbol='triangle-down', size=11, color='#ef4444', line=dict(width=1, color='#ffffff'))
+            ), row=1, col=1)
 
-    inst_colors = ['#10b981' if v >= 0 else '#ef4444' for v in df_c['Inst_Flow']]
-    fig.add_trace(go.Bar(x=x_labels, y=df_c['Inst_Flow'], name="دخول المؤسسات (%)", marker_color=inst_colors), row=3, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Distribution_Pressure'], mode='lines', name="ضغط التصريف (%)", line=dict(color='#fbbf24', width=1.8, dash='dot')), row=3, col=1)
-    fig.add_hline(y=0, line_dash="solid", line_color="#64748b", line_width=1.0, row=3, col=1)
-
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['MFI'], mode='lines', name='MFI (14)', line=dict(color='#22c55e', width=2.0)), row=4, col=1)
-    fig.add_hline(y=80, line_dash="dash", line_color="#ef4444", line_width=1.2, row=4, col=1)
-    fig.add_hline(y=50, line_dash="dot", line_color="#64748b", line_width=1.0, row=4, col=1)
-    fig.add_hline(y=20, line_dash="dash", line_color="#10b981", line_width=1.2, row=4, col=1)
-    fig.update_yaxes(range=[0, 100], row=4, col=1)
-
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['OBV'], mode='lines', name='OBV', line=dict(color='#38bdf8', width=2.0)), row=5, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['OBV_EMA'], mode='lines', name='OBV EMA 10', line=dict(color='#f59e0b', width=1.6, dash='dot')), row=5, col=1)
-
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Stoch_K'], mode='lines', name='Stoch %K', line=dict(color='#38bdf8', width=1.8)), row=6, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Stoch_D'], mode='lines', name='Stoch %D', line=dict(color='#f97316', width=1.6, dash='dot')), row=6, col=1)
-    fig.add_hline(y=80, line_dash="dash", line_color="#ef4444", line_width=1.1, row=6, col=1)
-    fig.add_hline(y=20, line_dash="dash", line_color="#10b981", line_width=1.1, row=6, col=1)
-    fig.update_yaxes(range=[0, 100], row=6, col=1)
-
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['RSI'], mode='lines', name='RSI (14)', line=dict(color='#a855f7', width=2.0)), row=7, col=1)
-    fig.add_hline(y=70, line_dash="dash", line_color="#ef4444", line_width=1.2, row=7, col=1)
-    fig.add_hline(y=50, line_dash="dot", line_color="#64748b", line_width=1.0, row=7, col=1)
-    fig.add_hline(y=30, line_dash="dash", line_color="#10b981", line_width=1.2, row=7, col=1)
-    fig.update_yaxes(range=[10, 90], row=7, col=1)
-
-    hist_colors = ['#ef4444' if v < 0 else '#10b981' for v in df_c['Hist']]
-    fig.add_trace(go.Bar(x=x_labels, y=df_c['Hist'], name="MACD Hist", marker_color=hist_colors), row=8, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['MACD'], name="MACD", line=dict(color='#3b82f6', width=1.5)), row=8, col=1)
-    fig.add_trace(go.Scatter(x=x_labels, y=df_c['Signal'], name="Signal", line=dict(color='#f97316', width=1.5)), row=8, col=1)
-
-    for annotation in fig['layout']['annotations']:
-        annotation['font'] = dict(size=12, color='#38bdf8', family='Tahoma')
-
-    fig.update_xaxes(type='category', nticks=16, gridcolor='#1e293b')
-    fig.update_yaxes(gridcolor='#1e293b', side='right')
-    fig.update_layout(
-        template="plotly_dark",
-        height=1520,
-        xaxis_rangeslider_visible=False,
-        paper_bgcolor="#0b1120",
-        plot_bgcolor="#0b1120",
-        margin=dict(l=25, r=60, t=90, b=35),
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="center",
-            x=0.5,
-            bgcolor="rgba(15, 23, 42, 0.85)",
-            bordercolor="#1e293b",
-            borderwidth=1,
-            font=dict(size=11.0)
+        fig.add_hrect(
+            y0=plan['safe_stop'], y1=active_res['s1'], fillcolor="rgba(239, 68, 68, 0.18)",
+            line_width=0, annotation_text="منطقة التلاعب (Stop Hunting / Liquidity Pool)",
+            annotation_position="bottom left", annotation_font_color="#fca5a5", row=1, col=1
         )
-    )
+        fig.add_hline(y=active_res['s1'], line_dash="dot", line_width=1.5, line_color="#fbbf24", annotation_text=f"الدعم: ${active_res['s1']:.4f}", annotation_position="top right", row=1, col=1)
+        fig.add_hline(y=active_res['r1'], line_dash="dot", line_width=1.5, line_color="#c084fc", annotation_text=f"المقاومة: ${active_res['r1']:.4f}", annotation_position="bottom right", row=1, col=1)
+        fig.add_hline(y=active_res['entry1'], line_dash="solid", line_width=1.4, line_color="#38bdf8", annotation_text=f"الدخول 1: ${active_res['entry1']:.4f}", annotation_position="top left", row=1, col=1)
+        if split_e1 < 100:
+            fig.add_hline(y=plan['entry2'], line_dash="dot", line_width=1.4, line_color="#a5b4fc", annotation_text=f"الدخول 2: ${plan['entry2']:.4f}", annotation_position="bottom left", row=1, col=1)
+        fig.add_hline(y=plan['safe_stop'], line_width=2.2, line_color="#ef4444", annotation_text=f"✖ الوقف: ${plan['safe_stop']:.4f}", annotation_position="bottom left", row=1, col=1)
+        fig.add_hline(y=plan['target1'], line_dash="dash", line_color="#10b981", annotation_text=f"الهدف 1: ${plan['target1']:.4f}", annotation_position="top left", row=1, col=1)
 
-    st.plotly_chart(fig, use_container_width=True)
+        vol_colors = ['#10b981' if c >= o else '#ef4444' for c, o in zip(df_c['Close'], df_c['Open'])]
+        fig.add_trace(go.Bar(x=x_labels, y=df_c['Volume'], name="السيولة (Volume)", marker_color=vol_colors), row=2, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['Vol_MA'], name="Vol MA 10", line=dict(color='#facc15', width=1.8)), row=2, col=1)
+
+        inst_colors = ['#10b981' if v >= 0 else '#ef4444' for v in df_c['Inst_Flow']]
+        fig.add_trace(go.Bar(x=x_labels, y=df_c['Inst_Flow'], name="دخول المؤسسات (%)", marker_color=inst_colors), row=3, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['Distribution_Pressure'], mode='lines', name="ضغط التصريف (%)", line=dict(color='#fbbf24', width=1.8, dash='dot')), row=3, col=1)
+        fig.add_hline(y=0, line_dash="solid", line_color="#64748b", line_width=1.0, row=3, col=1)
+
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['MFI'], mode='lines', name='MFI (14)', line=dict(color='#22c55e', width=2.0)), row=4, col=1)
+        fig.add_hline(y=80, line_dash="dash", line_color="#ef4444", line_width=1.2, row=4, col=1)
+        fig.add_hline(y=50, line_dash="dot", line_color="#64748b", line_width=1.0, row=4, col=1)
+        fig.add_hline(y=20, line_dash="dash", line_color="#10b981", line_width=1.2, row=4, col=1)
+        fig.update_yaxes(range=[0, 100], row=4, col=1)
+
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['OBV'], mode='lines', name='OBV', line=dict(color='#38bdf8', width=2.0)), row=5, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['OBV_EMA'], mode='lines', name='OBV EMA 10', line=dict(color='#f59e0b', width=1.6, dash='dot')), row=5, col=1)
+
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['Stoch_K'], mode='lines', name='Stoch %K', line=dict(color='#38bdf8', width=1.8)), row=6, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['Stoch_D'], mode='lines', name='Stoch %D', line=dict(color='#f97316', width=1.6, dash='dot')), row=6, col=1)
+        fig.add_hline(y=80, line_dash="dash", line_color="#ef4444", line_width=1.1, row=6, col=1)
+        fig.add_hline(y=20, line_dash="dash", line_color="#10b981", line_width=1.1, row=6, col=1)
+        fig.update_yaxes(range=[0, 100], row=6, col=1)
+
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['RSI'], mode='lines', name='RSI (14)', line=dict(color='#a855f7', width=2.0)), row=7, col=1)
+        fig.add_hline(y=70, line_dash="dash", line_color="#ef4444", line_width=1.2, row=7, col=1)
+        fig.add_hline(y=50, line_dash="dot", line_color="#64748b", line_width=1.0, row=7, col=1)
+        fig.add_hline(y=30, line_dash="dash", line_color="#10b981", line_width=1.2, row=7, col=1)
+        fig.update_yaxes(range=[10, 90], row=7, col=1)
+
+        hist_colors = ['#ef4444' if v < 0 else '#10b981' for v in df_c['Hist']]
+        fig.add_trace(go.Bar(x=x_labels, y=df_c['Hist'], name="MACD Hist", marker_color=hist_colors), row=8, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['MACD'], name="MACD", line=dict(color='#3b82f6', width=1.5)), row=8, col=1)
+        fig.add_trace(go.Scatter(x=x_labels, y=df_c['Signal'], name="Signal", line=dict(color='#f97316', width=1.5)), row=8, col=1)
+
+        for annotation in fig['layout']['annotations']:
+            annotation['font'] = dict(size=12, color='#38bdf8', family='Tahoma')
+
+        fig.update_xaxes(type='category', nticks=16, gridcolor='#1e293b')
+        fig.update_yaxes(gridcolor='#1e293b', side='right')
+        fig.update_layout(
+            template="plotly_dark",
+            height=1520,
+            xaxis_rangeslider_visible=False,
+            uirevision=f"{sym}-{interval}",  # يحافظ على التكبير والتحريك أثناء التحديث
+            paper_bgcolor="#0b1120",
+            plot_bgcolor="#0b1120",
+            margin=dict(l=25, r=60, t=90, b=35),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="center",
+                x=0.5,
+                bgcolor="rgba(15, 23, 42, 0.85)",
+                bordercolor="#1e293b",
+                borderwidth=1,
+                font=dict(size=11.0)
+            )
+        )
+
+        st.plotly_chart(fig, use_container_width=True, key="live_price_chart")
+
+    render_live_chart(active_res)
