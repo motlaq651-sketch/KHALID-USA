@@ -1358,4 +1358,3 @@ else:
                 delta=f"{active_res['total_vol']:,} سهم"
             )
 
-        st.markdown("##### 📈 3. قراءات المتوسطات
