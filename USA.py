@@ -81,6 +81,29 @@ def format_vol(num):
         return f"{sign}{num_abs/1_000:.1f}K"
     return f"{sign}{int(num_abs):,}"
 
+def trigger_sound_alert(alert_type="buy"):
+    notes = "[523.25, 659.25, 783.99, 1046.50]" if alert_type == "buy" else "[440.0, 554.37]"
+    js = f"""<script>
+    (function() {{
+        try {{
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const freqs = {notes};
+            freqs.forEach((f, idx) => {{
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                const startT = ctx.currentTime + (idx * 0.14);
+                osc.frequency.setValueAtTime(f, startT);
+                gain.gain.setValueAtTime(0.65, startT);
+                gain.gain.exponentialRampToValueAtTime(0.008, startT + 0.12);
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(startT); osc.stop(startT + 0.14);
+            }});
+        }} catch(e) {{}}
+    }})();
+    </script>"""
+    components.html(js, height=0, width=0)
+
 def get_riyadh_session_info(override_mode="AUTO"):
     tz = pytz.timezone('Asia/Riyadh')
     now_riyadh = datetime.now(tz)
@@ -153,12 +176,14 @@ def get_float_millions(symbol):
     return st.session_state.float_cache.get(symbol, 8.5)
 
 def get_stock_data(symbol, interval, period):
+    # حماية من قيود ياهو فاينانس على التواريخ التاريخية للفريمات الصغيرة
     if interval == "1m" and period not in ["1d", "5d"]:
         period = "5d"
     elif interval in ["5m", "15m"] and period in ["3mo", "6mo", "1y"]:
         period = "1mo"
         
     try:
+        # استخدام yf.download لحل مشكلة توقف التحديث قبل وبعد السوق (يمنع الكاش المزعج)
         df = yf.download(symbol, period=period, interval=interval, prepost=True, progress=False)
         if isinstance(df.columns, pd.MultiIndex):
             df = df.xs(symbol, level=1, axis=1)
@@ -178,12 +203,14 @@ def evaluate_stock_for_session(symbol, df_full, session_info, interval):
     nonzero_df = df_et[df_et['Volume'] > 0]
     if nonzero_df.empty: return None
 
+    # حل مشكلة اختفاء البيانات التاريخية، الآن نعرض كل الشموع المتاحة وليس فقط 85
     df_chart = nonzero_df.copy()
     
     latest_date = nonzero_df.index[-1].date()
     day_df = df_et[df_et.index.date == latest_date]
     times = day_df.index.time
 
+    # حساب سيولة الجلسات (فقط إذا كان الفريم أقل من يومي)
     if interval != "1d":
         pre_market_vol = int(day_df.loc[times < dtime(9, 30), 'Volume'].sum())
         regular_market_vol = int(day_df.loc[(times >= dtime(9, 30)) & (times < dtime(16, 0)), 'Volume'].sum())
@@ -195,6 +222,7 @@ def evaluate_stock_for_session(symbol, df_full, session_info, interval):
         
     total_day_vol = pre_market_vol + regular_market_vol + after_hours_vol
 
+    # المؤشرات الفنية
     df_chart['EMA9'] = df_chart['Close'].ewm(span=9, adjust=False).mean()
     df_chart['EMA20'] = df_chart['Close'].ewm(span=20, adjust=False).mean()
     df_chart['EMA50'] = df_chart['Close'].ewm(span=50, adjust=False).mean()
@@ -283,6 +311,7 @@ with st.sidebar:
     with col_p2: max_price = st.number_input("أعلى سعر ($):", value=20.0)
     max_float = st.number_input("🪶 أقصى فلوت (مليون سهم):", value=20.0)
     discover_all = st.checkbox("🌎 فحص السوق الأمريكي بالكامل", value=True)
+    audio_enabled = st.checkbox("🔊 تفعيل الإنذار الصوتي للفرص", value=True)
     st.markdown("---")
     auto_refresh = st.checkbox("⚡ التحديث التلقائي (Auto-Pilot)", value=True)
     refresh_sec = st.selectbox("⏱️ سرعة التحديث:", options=[15, 30, 60], index=1)
@@ -319,13 +348,8 @@ if need_fresh_network_fetch:
     st.session_state.last_fetch_key = current_fetch_key
     st.session_state.last_refresh_tick = refresh_tick
 
-results_raw = [evaluate_stock_for_session(sym, df_raw, session_info, interval) for sym, df_raw in st.session_state.raw_market_data.items()]
-results = []
-for r in results_raw:
-    if r:
-        if r['symbol'] == custom_symbol or (min_price <= r['entry1'] <= max_price and r['float_m'] <= max_float):
-            results.append(r)
-            
+results = [evaluate_stock_for_session(sym, df_raw, session_info, interval) for sym, df_raw in st.session_state.raw_market_data.items()]
+results = [r for r in results if r and (sym == custom_symbol or (min_price <= r['entry1'] <= max_price and r['float_m'] <= max_float))]
 results.sort(key=lambda x: (1 if x['symbol'] == custom_symbol else 0, x['score']), reverse=True)
 
 if results:
@@ -335,6 +359,7 @@ if results:
     st.markdown(f"#### 📈 الشارت التفاعلي اللحظي ({active_res['symbol']}) — الفريم: `{TIMEFRAME_LABELS[interval]}`")
     df_c = active_res['df']
     
+    # فلترة الشارت حسب المدة المختارة لتجنب الثقل في العرض
     if len(df_c) > 1000: df_c = df_c.tail(1000) 
     x_labels = [ts.strftime("%Y-%m-%d %H:%M") for ts in df_c.index]
     
@@ -346,11 +371,12 @@ if results:
     fig.add_trace(go.Bar(x=x_labels, y=df_c['Volume'], marker_color=['#10b981' if c >= o else '#ef4444' for c, o in zip(df_c['Close'], df_c['Open'])], name="السيولة"), row=2, col=1)
     fig.add_trace(go.Scatter(x=x_labels, y=df_c['RSI'], line=dict(color='#a855f7'), name="RSI"), row=3, col=1)
     
+    # السر الحقيقي لثبات الشارت عند التحديث وتحركه بشكل لحظي
     fig.update_layout(
-        uirevision='constant',
+        uirevision='constant',  # 🟢 هذا الكود هو المسؤول عن منع إعادة ضبط الزوم مع كل تحديث (يتحرك لايف)
         template="plotly_dark", height=800, xaxis_rangeslider_visible=False,
         paper_bgcolor="#0b1120", plot_bgcolor="#0b1120", margin=dict(l=10, r=40, t=10, b=10)
     )
     st.plotly_chart(fig, use_container_width=True)
 else:
-    st.warning("⚠️ لا توجد بيانات. تأكد من إعدادات البحث أو حالة اتصالك بالإنترنت.") 
+    st.warning("⚠️ لا توجد بيانات. تأكد من إعدادات البحث أو حالة اتصالك بالإنترنت.")
